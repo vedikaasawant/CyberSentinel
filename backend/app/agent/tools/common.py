@@ -4,6 +4,7 @@ import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
@@ -40,6 +41,8 @@ class AgentToolContext:
     memory: InvestigationMemory
     sse_hub: SSEHub | None = None
     actor: str = "agent"
+    quarantine_root: Path | None = None
+    authorized_approval_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -246,9 +249,12 @@ def execute_tool_spec(
 
     step = ctx.budget.record_tool_call(spec.name, args_sha, deduplicate=spec.deduplicate)
 
-    # 4. Execute inside strict RO session (R0) or transactional session (W1/P2/X3)
+    # 4. Execute inside strict RO session (R0), multi-tx handler (X3), or TX session (W1/P2)
     try:
         if spec.permission_class == "R0":
+            with readonly_session(ctx.session_factory) as session:
+                env = spec.handler(ctx, session, parsed)
+        elif spec.permission_class == "X3":
             with readonly_session(ctx.session_factory) as session:
                 env = spec.handler(ctx, session, parsed)
         else:

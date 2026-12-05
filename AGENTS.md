@@ -56,8 +56,8 @@ Do not change the selected technology stack or architecture without a genuine te
 
 ## Current Milestone & Status
 
-- **Current Milestone:** M6 — Approval workflow and secure action execution (`not_started` — awaiting user approval)
-- **Last Verified Milestone:** M5 — Functional AI agent and tool calling (`verified`, tag `m5-verified`)
+- **Current Milestone:** M7 — Awareness poster studio (`not_started` — awaiting user approval)
+- **Last Verified Milestone:** M6 — Approval workflow and secure action execution (`verified`, tag `m6-verified`)
 
 ## Forbidden Actions
 

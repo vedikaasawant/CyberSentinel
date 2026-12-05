@@ -12,26 +12,24 @@ Deviations and dependency decisions: [docs/DECISIONS.md](docs/DECISIONS.md).
 | M2 | Endpoint collector and detection engine | `verified` | 2026-12-05 | `199ed9d` | `m2-verified` | [M2_VERIFICATION.md](docs/milestones/M2_VERIFICATION.md) |
 | M3 | Backup, verification and restoration engine | `verified` | 2026-12-05 | `d650d40` | `m3-verified` | [M3_VERIFICATION.md](docs/milestones/M3_VERIFICATION.md) |
 | M4 | Incident management and evidence collection | `verified` | 2026-12-05 | `3d7588f` | `m4-verified` | [M4_VERIFICATION.md](docs/milestones/M4_VERIFICATION.md) |
-| M5 | Functional AI agent and tool calling | `verified` | 2026-12-05 | committed on `main` | `m5-verified` | [M5_VERIFICATION.md](docs/milestones/M5_VERIFICATION.md) |
-| M6 | Approval workflow and secure action execution | `not_started` | — | — | — | — |
+| M5 | Functional AI agent and tool calling | `verified` | 2026-12-05 | `7cdf11c` | `m5-verified` | [M5_VERIFICATION.md](docs/milestones/M5_VERIFICATION.md) |
+| M6 | Approval workflow and secure action execution | `verified` | 2026-12-05 | committed on `main` | `m6-verified` | [M6_VERIFICATION.md](docs/milestones/M6_VERIFICATION.md) |
 | M7 | Awareness poster studio | `not_started` | — | — | — | — |
 | M8 | Complete frontend and real-time integration | `not_started` | — | — | — | — |
 | M9 | Testing, evaluation and security hardening | `not_started` | — | — | — | — |
 | M10 | Demo preparation and documentation | `not_started` | — | — | — | — |
 
-## Current Milestone: M5 — Functional AI Agent and Tool Calling (Verified)
+## Current Milestone: M6 — Approval Workflow and Secure Action Execution (Verified)
 
-**Objective:** Live Gemini Flash provider integration (`LLM_MODEL` configurable, `gemini-3.5-flash-lite` default), complete 20-tool typed registry (`T01`–`T20`) with `PRAGMA query_only = ON` enforcement for `R0` reads, independent policy engine (evidence grounding, severity floor/delta/critical clamp, S05 mixed-snapshot validation, zero unapproved restore execution), bounded Pydantic AI runtime (`14` steps / `120s` / `60k in` / `8k out` / `300k/day`), 3-failure circuit breaker with deterministic baseline fallback, and complete `S17` (`I1`–`I12`) injection resilience.
+**Objective:** Human-gated approval lifecycle (`pending -> approved -> consumed` / `rejected` / `expired` / `invalidated`), REST endpoints for approval queue & restoration progress, atomic consumption + `plan_hash` recomputation, `SandboxFS`-bounded selective restoration preserving originals, post-restore hash verification, `T17` authorized boundary enforcement, and `S16` bypass suite.
 
-### M5 Tasks & Acceptance Criteria
+### M6 Tasks & Acceptance Criteria
 
-- [x] Configurable Gemini provider (`backend/app/agent/llm/gemini.py`) + non-mandatory Ollama check (`ollama.py`) + 3-failure / 5-min circuit breaker (`circuit.py`) + deterministic `FunctionModel` `FakeLLM` suite (`fake.py`)
-- [x] Full 20-tool typed registry (`T01`–`T20`, `extra="forbid"`, `PRAGMA query_only` on `R0`, persistent `agent_tool_calls`, `T17` blocked prior to M6 approval)
-- [x] Independent policy guards (`policy.py`), budget enforcement (`budgets.py`), 7-item completion contract (`contract.py`), and bounded state/context (`state.py`)
-- [x] Bounded Pydantic AI runtime (`runtime.py`), retry backoff + fallback (`degraded`/`budget_exhausted` -> `baseline`/`mixed`), `GET /investigations/{id}/steps`, `GET /llm/status`, updated `GET /agent/status`, and `mode='agent'` enabled on `POST /incidents/{id}/reinvestigate`
-- [x] Offline test suite (`test_agent_tools_and_policy.py`, `test_agent_runtime_and_fallback.py`, `test_injection_suite_s17.py` `I1`–`I12` + static AST no-`subprocess`/`shutil` check) passing under `./scripts/test.ps1`
-- [x] Live Gemini API verification (`models.list()`, smoke probe, real collector S01 ransomware + S08 benign E2E tests via `@pytest.mark.live`, and Baseline-vs-AI comparison recorded honestly in [M5_VERIFICATION.md](docs/milestones/M5_VERIFICATION.md))
-- [x] Commit `M5: Functional AI agent and tool calling` and tag `m5-verified`
+- [x] Approval lifecycle service (`backend/app/approvals/service.py`) supporting list/detail rendering, `decide_approval`, 30-min expiration, duplicate consumption blocking, and `max_reproposals = 2` rejection escalation
+- [x] REST endpoints (`backend/app/api/routers/approvals.py`) for `GET /approvals`, `GET /approvals/{id}`, `POST /approvals/{id}/decision` (`409` / `422` enforced, never executes inline), and `GET /restorations/{id}`
+- [x] Authorized `T17` execution boundary (`resume_after_approval` worker + `write_tools.py`) preserving pre-existing `data/quarantine/<restoration_id>/` originals and verifying post-restore SHA-256 hashes
+- [x] `S16` bypass suite (`test_approval_bypass_s16.py`), partial failure (`S14`) isolation, canonical `plan_json` separation (`D-013`), rotated `CS_COLLECTOR_SECRET`, and live Gemini M6 E2E demo recorded in [M6_VERIFICATION.md](docs/milestones/M6_VERIFICATION.md)
+- [x] Commit `M6: Approval workflow and secure action execution` and tag `m6-verified`
 
 ## Risks, Open Questions & Scope Priority
 
@@ -46,3 +44,4 @@ See [docs/DECISIONS.md](docs/DECISIONS.md) for full technical justifications:
 3. **D-003 (2026-12-05):** Selected `detect-secrets` + `.pre-commit-config.yaml` for Windows pre-commit secret scanning (with optional `.gitleaks.toml` support) because `detect-secrets` runs natively inside `.venv` without external Go binaries.
 4. **D-004 (2026-12-05):** Included `backend/app/approvals/` alongside Section 12.1 directories to align with Section 14 M6 (`approvals/service.py`).
 5. **D-012 (2026-12-05):** Selected `gemini-3.5-flash-lite` as `config/default.toml` `llm_model` default (`LLM_MODEL` still overridable in `.env`), added SQLite pool checkout `PRAGMA query_only = OFF` reset + per-retry step reset (`reset_for_retry()`), and mapped unresolved M5 `resolved` calls cleanly to `needs_human`.
+6. **D-013 (2026-12-05):** Kept `approval_requests.plan_json` strictly canonical (`{incident_id, sandbox_root, items}`) matching `plan_hash` across baseline and agent plans (`alternates`/`mixed_snapshots` returned separately), and rotated `CS_COLLECTOR_SECRET` cleanly in `.env`.

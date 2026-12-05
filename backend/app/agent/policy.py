@@ -444,8 +444,6 @@ def validate_propose_recovery_policy(
         sandbox_root=sandbox_root,
         items=plan_items,
     )
-    plan["mixed_snapshots"] = len(by_snapshot) > 1
-    plan["snapshot_ids_used"] = sorted(by_snapshot.keys())
 
     return (
         True,
@@ -454,6 +452,8 @@ def validate_propose_recovery_policy(
         {
             "plan": plan,
             "plan_hash": plan_hash,
+            "mixed_snapshots": len(by_snapshot) > 1,
+            "snapshot_ids_used": sorted(by_snapshot.keys()),
             "overall_confidence": overall_conf,
             "uncertainties": uncertainties,
             "items": recommendation_items,

@@ -350,7 +350,7 @@ def handle_t15_propose_recovery(
             "confidence": overall_conf,
             "uncertainties": uncertainties,
             "rpo_s_estimate": rpo_est,
-            "mixed_snapshots": plan["mixed_snapshots"],
+            "mixed_snapshots": validated["mixed_snapshots"],
         },
     )
 
@@ -430,18 +430,79 @@ def handle_t16_draft_awareness_poster(
 
 
 def handle_t17_execute_approved_action(
-    _ctx: AgentToolContext,
+    ctx: AgentToolContext,
     _session: Session,
-    _args: T17ExecuteApprovedActionInput,
+    args: T17ExecuteApprovedActionInput,
 ) -> ToolEnvelope:
-    """T17 execute_approved_action (X3): refused outside authorized M6 approval execution."""
-    return ToolEnvelope(
-        ok=False,
-        error=ToolErrorDetail(
-            code="E_POLICY_DENIED",
-            message="Direct execution is forbidden; human approval execution is handled in M6.",
-        ),
-    )
+    """T17 execute_approved_action (X3): execute strictly within authorized M6 resume flow."""
+    if ctx.job_type != "resume_after_approval":
+        return ToolEnvelope(
+            ok=False,
+            error=ToolErrorDetail(
+                code="E_POLICY_DENIED",
+                message=(
+                    "Direct execution is forbidden; human approval execution "
+                    "requires resume_after_approval."
+                ),
+            ),
+        )
+    if ctx.authorized_approval_id != args.approval_id:
+        return ToolEnvelope(
+            ok=False,
+            error=ToolErrorDetail(
+                code="E_POLICY_DENIED",
+                message=(
+                    f"Approval '{args.approval_id}' does not match the authorized resume approval."
+                ),
+            ),
+        )
+    if ctx.quarantine_root is None:
+        return ToolEnvelope(
+            ok=False,
+            error=ToolErrorDetail(
+                code="E_PRECONDITION",
+                message="Quarantine root not configured in execution context.",
+            ),
+        )
+
+    from backend.app.approvals.service import execute_approved_action
+    from backend.app.backup.restore import RestoreAuthorizationError, RestoreIntegrityError
+    from backend.app.sandbox.paths import SandboxBoundaryError
+
+    try:
+        outcome = execute_approved_action(
+            ctx.session_factory,
+            ctx.backup_store,
+            approval_id=args.approval_id,
+            quarantine_root=ctx.quarantine_root,
+            actor=ctx.actor,
+            sse_hub=ctx.sse_hub,
+        )
+    except (RestoreAuthorizationError, SandboxBoundaryError) as exc:
+        return ToolEnvelope(
+            ok=False,
+            error=ToolErrorDetail(code="E_POLICY_DENIED", message=str(exc)[:300]),
+        )
+    except RestoreIntegrityError as exc:
+        return ToolEnvelope(
+            ok=False,
+            error=ToolErrorDetail(code="E_PRECONDITION", message=str(exc)[:300]),
+        )
+
+    ok_exec = outcome.get("status") in ("verified", "published")
+    if not ok_exec:
+        return ToolEnvelope(
+            ok=False,
+            data=outcome,
+            error=ToolErrorDetail(
+                code="E_INTERNAL",
+                message=str(
+                    outcome.get("error")
+                    or f"Restoration ended with status '{outcome.get('status')}'."
+                ),
+            ),
+        )
+    return ToolEnvelope(ok=True, data=outcome)
 
 
 def handle_t18_verify_restoration(

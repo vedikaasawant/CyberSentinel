@@ -12,6 +12,7 @@ from backend.app.agent.llm.circuit import LLMCircuitBreaker
 from backend.app.agent.queue import recover_interrupted_jobs
 from backend.app.agent.worker import InvestigationWorker
 from backend.app.api.routers import (
+    approvals,
     audit,
     backups,
     endpoints,
@@ -185,6 +186,7 @@ def create_app(
     app.include_router(endpoints.router)
     app.include_router(backups.router)
     app.include_router(incidents.router)
+    app.include_router(approvals.router)
 
     dist_dir = cfg.frontend_dist_dir
     assets_dir = dist_dir / "assets"

@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import asyncio
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.agent.baseline import BaselineInvestigationResult, run_baseline_investigation
+from backend.app.agent.budgets import AgentBudgetTracker
+from backend.app.agent.contract import CompletionContract
 from backend.app.agent.llm.circuit import LLMCircuitBreaker
 from backend.app.agent.queue import (
     LeasedJob,
@@ -14,6 +17,13 @@ from backend.app.agent.queue import (
     mark_job_running,
 )
 from backend.app.agent.runtime import AgentRunOutcome, run_agent_investigation
+from backend.app.agent.state import InvestigationMemory
+from backend.app.agent.tools.common import AgentToolContext
+from backend.app.agent.tools.registry import dispatch_tool_call
+from backend.app.approvals.service import (
+    execute_approved_action,
+    handle_rejected_proposal_resume,
+)
 from backend.app.backup.store import BackupStore
 from backend.app.core.sse import SSEHub
 from backend.app.settings import Settings
@@ -59,8 +69,74 @@ def process_leased_job(
                     job_id=job.id,
                     sse_hub=sse_hub,
                 )
+        elif job.job_type == "resume_after_approval":
+            approval_id = str(job.payload.get("approval_id") or "")
+            decision = str(job.payload.get("decision") or "approve")
+            if decision == "reject":
+                handle_rejected_proposal_resume(
+                    session_factory,
+                    backup_store,
+                    incident_id=job.incident_id,
+                    approval_id=approval_id,
+                    reason_untrusted=str(job.payload.get("reason_untrusted") or ""),
+                    sse_hub=sse_hub,
+                )
+                result = None
+            else:
+                q_root = settings.resolved_data_dir / "quarantine"
+                with session_factory() as s:
+                    inv_row = s.execute(
+                        text(
+                            "SELECT id FROM agent_investigations "
+                            "WHERE incident_id = :iid ORDER BY started_at DESC LIMIT 1"
+                        ),
+                        {"iid": job.incident_id},
+                    ).first()
+                    max_step = (
+                        int(
+                            s.execute(
+                                text(
+                                    "SELECT COALESCE(MAX(step), 0) FROM agent_tool_calls "
+                                    "WHERE investigation_id = :iid"
+                                ),
+                                {"iid": str(inv_row[0])},
+                            ).scalar()
+                            or 0
+                        )
+                        if inv_row is not None
+                        else 0
+                    )
+                if inv_row is not None:
+                    r_ctx = AgentToolContext(
+                        session_factory=session_factory,
+                        backup_store=backup_store,
+                        incident_id=job.incident_id,
+                        investigation_id=str(inv_row[0]),
+                        job_id=job.id,
+                        job_type="resume_after_approval",
+                        budget=AgentBudgetTracker(total_steps_logged=max_step),
+                        contract=CompletionContract(),
+                        memory=InvestigationMemory(),
+                        sse_hub=sse_hub,
+                        actor="local_operator",
+                        quarantine_root=q_root,
+                        authorized_approval_id=approval_id,
+                    )
+                    dispatch_tool_call(
+                        r_ctx, "execute_approved_action", {"approval_id": approval_id}
+                    )
+                else:
+                    execute_approved_action(
+                        session_factory,
+                        backup_store,
+                        approval_id=approval_id,
+                        quarantine_root=q_root,
+                        actor="local_operator",
+                        sse_hub=sse_hub,
+                    )
+                result = None
         else:
-            raise ValueError(f"Unsupported M5 job_type '{job.job_type}'.")
+            raise ValueError(f"Unsupported job_type '{job.job_type}'.")
 
         complete_job(session_factory, job.id)
         if sse_hub is not None:

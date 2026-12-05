@@ -441,8 +441,8 @@ def run_baseline_investigation(
                         sandbox_root=sandbox_root,
                         items=plan_items,
                     )
-                    plan["alternates"] = alternates_info
-                    plan_json_str = canonical_json(plan)
+                    canonical_plan_json = canonical_json(plan)
+                    rec_plan_json = canonical_json({**plan, "alternates": alternates_info})
 
                     snap_comp_str = next(
                         (
@@ -517,7 +517,7 @@ def run_baseline_investigation(
                             "unc": canonical_json(
                                 list(dict.fromkeys(uncertainties + missing_info))
                             ),
-                            "pj": plan_json_str,
+                            "pj": rec_plan_json,
                             "ph": plan_hash,
                             "rpo": rpo_est,
                             "now": now_rec,
@@ -569,7 +569,7 @@ def run_baseline_investigation(
                             "id": appr_id,
                             "iid": incident_id,
                             "subj": rec_id,
-                            "pj": plan_json_str,
+                            "pj": canonical_plan_json,
                             "ph": plan_hash,
                             "exp": expires_at,
                             "now": now_rec,
