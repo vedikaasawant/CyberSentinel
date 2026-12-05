@@ -14,6 +14,9 @@ from fastapi import Depends, Request
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from backend.app.backup.engine import LocalBackupEngine
+from backend.app.backup.scheduler import BackupScheduler
+from backend.app.backup.store import BackupStore
 from backend.app.core.errors import AppError
 from backend.app.core.sse import SSEHub
 from backend.app.settings import Settings
@@ -50,6 +53,9 @@ class AppState:
     session_factory: sessionmaker[Session]
     sse_hub: SSEHub
     api_token: str
+    backup_store: BackupStore
+    backup_engine: LocalBackupEngine
+    backup_scheduler: BackupScheduler
     rate_limiter: MutatingRateLimiter = field(default_factory=MutatingRateLimiter)
 
 

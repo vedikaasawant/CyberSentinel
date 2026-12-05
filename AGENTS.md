@@ -56,8 +56,8 @@ Do not change the selected technology stack or architecture without a genuine te
 
 ## Current Milestone & Status
 
-- **Current Milestone:** M3 — Backup, verification and restoration engine (`not_started` — awaiting user approval)
-- **Last Verified Milestone:** M2 — Endpoint collector and detection engine (`verified`, tag `m2-verified`)
+- **Current Milestone:** M4 — Incident management and evidence collection (`not_started` — awaiting user approval)
+- **Last Verified Milestone:** M3 — Backup, verification and restoration engine (`verified`, tag `m3-verified`)
 
 ## Forbidden Actions
 

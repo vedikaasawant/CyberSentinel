@@ -43,7 +43,8 @@ This document defines the threat model, trust boundaries, implemented controls, 
 - **M0:** Secret scanning pre-commit configuration initialized (`detect-secrets` + `.gitignore` verification).
 - **M1:** Verified 1,000-entry hash-chained audit verification, SQL `UPDATE`/`DELETE` trigger enforcement (`IntegrityError`), out-of-band raw DB tampering detection (`first_bad_id=500`), API auth matrix (`401`/`403`/`429`), secret masking (`configured` + `last4` only, full secrets absent from responses), and boundary sanitization (control/bidi stripping, caps, injection marker flagging).
 - **M2:** Verified `SandboxFS` against 29 adversarial paths (traversal, UNC, ADS, Windows reserved device names, sentinel access, extension/size caps) + real Windows NTFS directory junction refusal/audit + static prohibition of raw `open(`/subprocess outside whitelisted modules; verified simulator safety refusal (`LAB_MODE=false`, missing manifest, non-sandbox, foreign file); verified HMAC empty-401 rejection, audit logging, and replay idempotency.
-- **M3–M9:** Backup crash/corruption (`S11`, `S13`), `S16` approval bypass (`M6`), and `S17` injection suite (`M5`, `M7`) are scheduled in their respective milestones.
+- **M3:** Verified `BackupStore` write-once deduplication & corruption refusal (`S13`), startup crash recovery (`S11`), 7-signal clean-point detection of pre-transformed `S12` files, 7-point approval validation + `S14` partial restoration preservation in `data/quarantine/`, and absence of any unrestricted HTTP restore route. Explicit documentation states the local store is tamper-evident by SHA-256 chain, **not** ransomware-proof or OS-immutable.
+- **M4–M9:** `S16` end-to-end approval API bypass suite (`M6`), `S17` prompt-injection suite (`M5`, `M7`), and full frontend/integration hardening remain scheduled in their respective milestones.
 
 ## 5. Responsible Use & Key Rotation
 

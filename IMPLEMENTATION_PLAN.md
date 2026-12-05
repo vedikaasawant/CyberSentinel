@@ -9,8 +9,8 @@ Deviations and dependency decisions: [docs/DECISIONS.md](docs/DECISIONS.md).
 | --- | --- | --- | --- | --- | --- | --- |
 | M0 | Repository and environment setup | `verified` | 2026-12-05 | `c3fbe24` | `m0-verified` | [M0_VERIFICATION.md](docs/milestones/M0_VERIFICATION.md) |
 | M1 | Database, backend and application foundation | `verified` | 2026-12-05 | `5ec6cf6` | `m1-verified` | [M1_VERIFICATION.md](docs/milestones/M1_VERIFICATION.md) |
-| M2 | Endpoint collector and detection engine | `verified` | 2026-12-05 | committed on `main` | `m2-verified` | [M2_VERIFICATION.md](docs/milestones/M2_VERIFICATION.md) |
-| M3 | Backup, verification and restoration engine | `not_started` | — | — | — | — |
+| M2 | Endpoint collector and detection engine | `verified` | 2026-12-05 | `199ed9d` | `m2-verified` | [M2_VERIFICATION.md](docs/milestones/M2_VERIFICATION.md) |
+| M3 | Backup, verification and restoration engine | `verified` | 2026-12-05 | committed on `main` | `m3-verified` | [M3_VERIFICATION.md](docs/milestones/M3_VERIFICATION.md) |
 | M4 | Incident management and evidence collection | `not_started` | — | — | — | — |
 | M5 | Functional AI agent and tool calling | `not_started` | — | — | — | — |
 | M6 | Approval workflow and secure action execution | `not_started` | — | — | — | — |
@@ -19,21 +19,20 @@ Deviations and dependency decisions: [docs/DECISIONS.md](docs/DECISIONS.md).
 | M9 | Testing, evaluation and security hardening | `not_started` | — | — | — | — |
 | M10 | Demo preparation and documentation | `not_started` | — | — | — | — |
 
-## Current Milestone: M2 — Endpoint Collector and Detection Engine (Verified)
+## Current Milestone: M3 — Backup, Verification and Restoration Engine (Verified)
 
-**Objective:** Genuine user-mode endpoint telemetry (`watchdog`, `psutil`, heartbeat), `SandboxFS` boundary enforcement, synthetic sandbox generator, HMAC-authenticated idempotent ingest, FIM baseline scanner, deterministic rules `R1`–`R8`, and safe reversible scenario simulator.
+**Objective:** Content-addressed deduplicated backup store, deterministic manifests, scheduled & crash-safe backups, three-tier integrity verification (`R6`), deterministic 7-signal clean-point scorer, and selective authorized restoration with pre-restore quarantine preservation.
 
-### M2 Tasks & Acceptance Criteria
+### M3 Tasks & Acceptance Criteria
 
-- [x] `SandboxFS` boundary validation, Windows reparse-point checks, `GetFinalPathNameByHandleW` handle check, and 30 adversarial/junction/static tests
-- [x] Deterministic synthetic generator (`lab/make_sandbox.py`, 30 files across `.txt`, `.csv`, `.json`, `.docx`, `.xlsx`, `.pdf`, `.canary_*`)
-- [x] Separate collector process (`collector/main.py`, `watcher.py`, `process_poll.py`, `heartbeat.py`, `sender.py`) with bounded spool & sequence persistence
-- [x] HMAC-SHA256 `POST /api/v1/ingest/batch` (empty `401` on bad sig, schema validation, sanitization, replay idempotency) & endpoint/scope APIs
-- [x] FIM baseline scanner (`baseline.py`) with graceful locked-file skipping
-- [x] Deterministic detection rules `R1`–`R8` + 1s background heartbeat watchdog (`R7`)
-- [x] Safe reversible simulator (`lab/simulate.py`, `S01`–`S10`, `--undo`)
-- [x] Live collector subprocess E2E + scenario measurements recorded in [M2_VERIFICATION.md](docs/milestones/M2_VERIFICATION.md)
-- [x] Commit `M2: Endpoint collector and detection engine` and tag `m2-verified`
+- [x] `BackupEngine` & `BackupStore` (`store.py`, `engine.py`) with SHA-256 deduplication, atomic temp-write + handle verification + `os.replace`, and no silent overwrite (`BackupCorruptionError`)
+- [x] Deterministic manifests & format structure validation (`manifest.py`, `structure.py`)
+- [x] Single-flight overlap locking (`BackupConflictError`), APScheduler (`scheduler.py`), and startup crash recovery (`S11`)
+- [x] Three-tier verification (`metadata`, `sampled`, `full`) with `R6` health alerts (`S13`) and explicit non-immutability / checksum disclaimers
+- [x] Deterministic 7-signal `assess_snapshot` scorer (`T, L, S, E, X, H, D`), `MANDATORY_UNCERTAINTIES`, and `TYPE_ENTROPY_BASELINES` fallback (`S12`)
+- [x] Selective restoration (`restore.py`) with 7-point approval validation, atomic `consumed` guard, pre-restore quarantine, `in_place`/`side_by_side` modes, `S14` partial handling, and no open HTTP restore endpoint until M6
+- [x] Real E2E synthetic recovery demo + unit/integration/security tests recorded in [M3_VERIFICATION.md](docs/milestones/M3_VERIFICATION.md)
+- [x] Commit `M3: Backup, verification and restoration engine` and tag `m3-verified`
 
 ## Risks, Open Questions & Scope Priority
 

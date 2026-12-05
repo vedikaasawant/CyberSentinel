@@ -73,6 +73,6 @@ Verdicts: `suspect`, `unverified`, `likely_clean`, `verified_structural`. Weight
 
 All architecture choices, package pins, and deviations from `docs/BLUEPRINT.md` are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 
-## 7. Current Status (M2)
+## 7. Current Status (M3)
 
-As of Milestone M2, the SQLite WAL foundation (`M1`), `SandboxFS` with Windows reparse-point & handle checks, synthetic document generator (`lab/make_sandbox.py`), separate endpoint collector (`collector/main.py` using `watchdog` + `psutil` + HMAC-signed batched spooling), `POST /api/v1/ingest/batch`, FIM baseline scanner, deterministic rules `R1`–`R8` with 1s heartbeat gap watchdog, and safe reversible simulator (`lab/simulate.py`) are implemented and verified. Backup/restore (`M3`), incident management (`M4`), and AI agent (`M5`) remain scheduled in subsequent milestones.
+As of Milestone M3, the SQLite WAL foundation (`M1`), `SandboxFS` & separate endpoint collector (`M2`), deterministic detection engine `R1`–`R8`, and the local content-addressed backup, verification, clean-point scoring, and selective restoration engine (`backend/app/backup/`) are implemented and verified. Backup snapshots are persisted under `data/backup_repo/`, pre-restore originals are quarantined under `data/quarantine/`, and restoration remains strictly internal/approval-gated until M6 approval workflows. Incident management (`M4`) and the AI investigation agent (`M5`) remain scheduled in subsequent milestones.

@@ -142,6 +142,8 @@ def test_no_forbidden_raw_fs_or_subprocess_in_backend_and_collector() -> None:
     whitelist = {
         "backend/app/sandbox/sandbox_fs.py",
         "backend/app/sandbox/reparse.py",
+        "backend/app/backup/store.py",
+        "backend/app/backup/restore.py",
         "backend/app/settings.py",
         "backend/app/core/hashing.py",
         "backend/app/core/entropy.py",

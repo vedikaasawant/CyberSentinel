@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from backend.app.api.routers import (
     audit,
+    backups,
     endpoints,
     health,
     stream,
@@ -17,6 +18,9 @@ from backend.app.api.routers import (
 from backend.app.api.routers import (
     settings as settings_router,
 )
+from backend.app.backup.engine import LocalBackupEngine, recover_interrupted_backups
+from backend.app.backup.scheduler import BackupScheduler
+from backend.app.backup.store import BackupStore
 from backend.app.core.errors import error_response, register_exception_handlers
 from backend.app.core.ids import new_ulid
 from backend.app.core.sse import SSEHub
@@ -31,18 +35,33 @@ ALLOWED_HOST_PREFIXES = ("127.0.0.1", "localhost", "[::1]", "testserver")
 
 
 def _build_app_state(cfg: Settings, *, api_token_override: str | None = None) -> AppState:
-    """Initialize SQLite schema/seeds, connection pool, SSE hub, and local API token."""
+    """Initialize SQLite schema/seeds, connection pool, backup engine, SSE hub, and API token."""
     initialize_database(cfg)
     engine = create_db_engine(cfg.db_path)
     session_factory = create_session_factory(engine)
     api_token = api_token_override or load_or_create_api_token(cfg.api_token_path)
     sse_hub = SSEHub(replay_size=500, keepalive_s=15.0)
+    backup_store = BackupStore(cfg.resolved_data_dir / "backup_repo")
+    recover_interrupted_backups(session_factory, backup_store, sse_hub=sse_hub)
+    backup_engine = LocalBackupEngine(session_factory, backup_store, sse_hub=sse_hub)
+    backup_scheduler = BackupScheduler(
+        session_factory=session_factory,
+        engine=backup_engine,
+        store=backup_store,
+        sse_hub=sse_hub,
+        interval_s=cfg.backup_interval_s,
+        verify_interval_s=cfg.verify_interval_s,
+        enabled=True,
+    )
     return AppState(
         settings=cfg,
         engine=engine,
         session_factory=session_factory,
         sse_hub=sse_hub,
         api_token=api_token,
+        backup_store=backup_store,
+        backup_engine=backup_engine,
+        backup_scheduler=backup_scheduler,
     )
 
 
@@ -93,10 +112,12 @@ def create_app(
         watchdog_task: asyncio.Task[None] | None = None
         if enable_watchdog:
             watchdog_task = asyncio.create_task(_heartbeat_watchdog_loop(state, stop_event))
+            state.backup_scheduler.start()
         try:
             yield
         finally:
             stop_event.set()
+            state.backup_scheduler.shutdown()
             if watchdog_task is not None:
                 watchdog_task.cancel()
                 try:
@@ -140,6 +161,7 @@ def create_app(
     app.include_router(stream.router)
     app.include_router(ingest_router)
     app.include_router(endpoints.router)
+    app.include_router(backups.router)
 
     dist_dir = cfg.frontend_dist_dir
     assets_dir = dist_dir / "assets"
