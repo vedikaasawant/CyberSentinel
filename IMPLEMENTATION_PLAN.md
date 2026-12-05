@@ -13,8 +13,8 @@ Deviations and dependency decisions: [docs/DECISIONS.md](docs/DECISIONS.md).
 | M3 | Backup, verification and restoration engine | `verified` | 2026-12-05 | `d650d40` | `m3-verified` | [M3_VERIFICATION.md](docs/milestones/M3_VERIFICATION.md) |
 | M4 | Incident management and evidence collection | `verified` | 2026-12-05 | `3d7588f` | `m4-verified` | [M4_VERIFICATION.md](docs/milestones/M4_VERIFICATION.md) |
 | M5 | Functional AI agent and tool calling | `verified` | 2026-12-05 | `7cdf11c` | `m5-verified` | [M5_VERIFICATION.md](docs/milestones/M5_VERIFICATION.md) |
-| M6 | Approval workflow and secure action execution | `verified` | 2026-12-05 | committed on `main` | `m6-verified` | [M6_VERIFICATION.md](docs/milestones/M6_VERIFICATION.md) |
-| M7 | Awareness poster studio | `not_started` | — | — | — | — |
+| M6 | Approval workflow and secure action execution | `verified` | 2026-12-05 | `bd85d5d` | `m6-verified` | [M6_VERIFICATION.md](docs/milestones/M6_VERIFICATION.md) |
+| M7 | Awareness poster studio | `verified` | 2026-12-05 | committed on `main` | `m7-verified` | [M7_VERIFICATION.md](docs/milestones/M7_VERIFICATION.md) |
 | M8 | Complete frontend and real-time integration | `not_started` | — | — | — | — |
 | M9 | Testing, evaluation and security hardening | `not_started` | — | — | — | — |
 | M10 | Demo preparation and documentation | `not_started` | — | — | — | — |

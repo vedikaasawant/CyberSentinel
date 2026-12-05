@@ -830,7 +830,8 @@ def execute_approved_action(
             )
             session.execute(
                 text(
-                    "UPDATE awareness_posters SET status = 'published', updated_at = :now "
+                    "UPDATE awareness_posters "
+                    "SET status = 'published', published_at = :now, updated_at = :now "
                     "WHERE id = :pid"
                 ),
                 {"pid": poster_id, "now": now_iso},

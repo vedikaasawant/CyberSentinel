@@ -14,6 +14,7 @@ from backend.app.agent.worker import InvestigationWorker
 from backend.app.api.routers import (
     approvals,
     audit,
+    awareness,
     backups,
     endpoints,
     health,
@@ -187,6 +188,7 @@ def create_app(
     app.include_router(backups.router)
     app.include_router(incidents.router)
     app.include_router(approvals.router)
+    app.include_router(awareness.router)
 
     dist_dir = cfg.frontend_dist_dir
     assets_dir = dist_dir / "assets"
