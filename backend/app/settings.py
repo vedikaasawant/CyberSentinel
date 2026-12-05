@@ -41,7 +41,7 @@ class Settings(BaseSettings):
 
     cs_collector_secret: SecretStr | None = Field(default=None)
     llm_provider: str = Field(default="gemini")
-    llm_model: str = Field(default="")
+    llm_model: str = Field(default="gemini-3.5-flash-lite")
     gemini_api_key: SecretStr | None = Field(default=None)
     ollama_base_url: str = Field(default="http://127.0.0.1:11434")
 
@@ -49,7 +49,11 @@ class Settings(BaseSettings):
     agent_max_steps: int = Field(default=14, ge=1, le=50)
     agent_max_seconds: int = Field(default=120, ge=10, le=600)
     agent_max_tokens_in: int = Field(default=60000, ge=1000)
+    agent_max_tokens_out: int = Field(default=8000, ge=256)
     daily_token_budget: int = Field(default=300000, ge=1000)
+    llm_timeout_s: int = Field(default=45, ge=5, le=120)
+    circuit_failure_threshold: int = Field(default=3, ge=1, le=10)
+    circuit_open_seconds: int = Field(default=300, ge=10, le=3600)
 
     heartbeat_interval_s: int = Field(default=5, ge=1, le=60)
     backup_interval_s: int = Field(default=600, ge=30, le=86400)
@@ -122,11 +126,15 @@ def get_settings() -> Settings:
         "verify_interval_s": bkp_cfg.get("verify_interval_s", 300),
         "analysis_mode": agt_cfg.get("analysis_mode", "auto"),
         "llm_provider": agt_cfg.get("llm_provider", "gemini"),
-        "llm_model": agt_cfg.get("llm_model", ""),
+        "llm_model": agt_cfg.get("llm_model", "gemini-3.8-flash"),
         "ollama_base_url": agt_cfg.get("ollama_base_url", "http://127.0.0.1:11434"),
         "agent_max_steps": agt_cfg.get("max_steps", 14),
         "agent_max_seconds": agt_cfg.get("max_seconds", 120),
         "agent_max_tokens_in": agt_cfg.get("max_tokens_in", 60000),
+        "agent_max_tokens_out": agt_cfg.get("max_tokens_out", 8000),
         "daily_token_budget": agt_cfg.get("daily_token_budget", 300000),
+        "llm_timeout_s": agt_cfg.get("llm_timeout_s", 30),
+        "circuit_failure_threshold": agt_cfg.get("circuit_failure_threshold", 3),
+        "circuit_open_seconds": agt_cfg.get("circuit_open_seconds", 300),
     }
     return Settings(**defaults)

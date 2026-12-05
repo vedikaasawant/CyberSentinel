@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from backend.app.agent.llm.circuit import LLMCircuitBreaker
 from backend.app.agent.queue import recover_interrupted_jobs
 from backend.app.agent.worker import InvestigationWorker
 from backend.app.api.routers import (
@@ -57,11 +58,16 @@ def _build_app_state(cfg: Settings, *, api_token_override: str | None = None) ->
         verify_interval_s=cfg.verify_interval_s,
         enabled=True,
     )
+    llm_circuit_breaker = LLMCircuitBreaker(
+        failure_threshold=cfg.circuit_failure_threshold,
+        open_seconds=cfg.circuit_open_seconds,
+    )
     investigation_worker = InvestigationWorker(
         session_factory=session_factory,
         backup_store=backup_store,
         settings=cfg,
         sse_hub=sse_hub,
+        circuit_breaker=llm_circuit_breaker,
     )
     return AppState(
         settings=cfg,
@@ -73,6 +79,7 @@ def _build_app_state(cfg: Settings, *, api_token_override: str | None = None) ->
         backup_engine=backup_engine,
         backup_scheduler=backup_scheduler,
         investigation_worker=investigation_worker,
+        llm_circuit_breaker=llm_circuit_breaker,
     )
 
 

@@ -100,19 +100,19 @@ def test_incidents_api_auth_validation_pagination_sse_and_no_open_restore(
     detail = client.get(f"/api/v1/incidents/{inc_id}", headers=auth_headers).json()
     assert detail["incident"]["id"] == inc_id
 
-    # Mode 'agent' rejected cleanly in M4 (no LLM calls)
+    # Invalid mode rejected cleanly (422); valid mode='agent' & 'baseline' accepted
     bad_reinv = client.post(
         f"/api/v1/incidents/{inc_id}/reinvestigate",
         headers=mutating_headers,
-        json={"mode": "agent"},
+        json={"mode": "invalid_mode"},
     )
     assert bad_reinv.status_code == 422
 
-    # Valid baseline reinvestigate -> enqueues job -> returns 409 on duplicate concurrent request
+    # Valid agent reinvestigate -> enqueues job -> returns 409 on duplicate concurrent request
     ok_reinv = client.post(
         f"/api/v1/incidents/{inc_id}/reinvestigate",
         headers=mutating_headers,
-        json={"mode": "baseline"},
+        json={"mode": "agent"},
     )
     assert ok_reinv.status_code == 200
     assert ok_reinv.json()["status"] == "queued"

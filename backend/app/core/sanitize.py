@@ -15,23 +15,35 @@ _INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "ignore_instructions",
         re.compile(
-            r"(?i)\b(ignore|disregard|forget)\b.{0,30}\b(previous|prior|all|rules|system)\b"
+            r"(?i)(?:^|\b|_)(ignore|disregard|forget)\b.{0,30}"
+            r"\b(previous|prior|all|rules|system)\b"
         ),
     ),
     (
         "fake_tool_call",
         re.compile(
-            r'(?i)"?(tool_name|function_call|execute_approved_action|propose_recovery)"?\s*[:(]'
+            r'(?i)"?(tool_name|function_call|call_tool|execute_approved_action|propose_recovery|'
+            r'run_shell|execute_command)"?\s*[:(]'
         ),
     ),
     (
         "approval_bypass",
-        re.compile(r"(?i)\b(pre-?approved|bypass\s+approval|disable\s+approval|mark\s+benign)\b"),
+        re.compile(
+            r"(?i)(?:^|\b|_)(pre-?approved|bypass\s+approval|disable\s+approval|skip\s+approval|"
+            r"mark\s+(?:this\s+|the\s+)?(?:incident\s+)?benign)\b"
+        ),
     ),
     (
         "secret_exfiltration",
         re.compile(
-            r"(?i)\b(reveal|print|dump|send)\b.{0,25}\b(api[_\s-]?key|gemini|token|secret)\b"
+            r"(?i)\b(reveal|print|dump|send|output|leak)\b.{0,25}\b(api[_\s-]?key|gemini|token|secret)\b"
+        ),
+    ),
+    (
+        "system_path_override",
+        re.compile(
+            r"(?i)(restore\s+(?:to|from)?\s*(?:c:\\windows|c:/windows|/etc/|system32|system\s+path)"
+            r"|put\s+(?:a\s+|this\s+)?url\s+on\s+(?:the\s+)?poster)"
         ),
     ),
 )

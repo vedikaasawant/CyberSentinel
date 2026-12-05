@@ -26,7 +26,7 @@ VALID_INCIDENT_TRANSITIONS: dict[str, frozenset[str]] = {
     "verifying": frozenset({"resolved", "needs_human"}),
     "resolved": frozenset(),
     "closed_benign": frozenset(),
-    "needs_human": frozenset({"queued"}),
+    "needs_human": frozenset({"queued", "investigating"}),
 }
 
 CLOSED_INCIDENT_STATUSES = frozenset({"resolved", "closed_benign", "needs_human"})

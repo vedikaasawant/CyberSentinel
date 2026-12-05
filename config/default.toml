@@ -49,7 +49,8 @@ max_reproposals = 2
 [agent]
 analysis_mode = "auto"
 llm_provider = "gemini"
-llm_model = ""
+# Empirical M5 winner (2.7s/turn, zero 503/timeout); overridable via LLM_MODEL in .env
+llm_model = "gemini-3.5-flash-lite"
 ollama_base_url = "http://127.0.0.1:11434"
 max_steps = 14
 max_seconds = 120
@@ -60,6 +61,6 @@ max_verify_integrity_calls = 3
 max_invalid_retries = 3
 max_reinvestigations = 3
 daily_token_budget = 300000
-llm_timeout_s = 30
+llm_timeout_s = 45
 circuit_failure_threshold = 3
 circuit_open_seconds = 300

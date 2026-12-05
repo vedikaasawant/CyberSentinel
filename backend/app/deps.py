@@ -14,6 +14,7 @@ from fastapi import Depends, Request
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from backend.app.agent.llm.circuit import LLMCircuitBreaker
 from backend.app.agent.worker import InvestigationWorker
 from backend.app.backup.engine import LocalBackupEngine
 from backend.app.backup.scheduler import BackupScheduler
@@ -58,6 +59,7 @@ class AppState:
     backup_engine: LocalBackupEngine
     backup_scheduler: BackupScheduler
     investigation_worker: InvestigationWorker
+    llm_circuit_breaker: LLMCircuitBreaker
     rate_limiter: MutatingRateLimiter = field(default_factory=MutatingRateLimiter)
 
 

@@ -7,6 +7,9 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import Field
 from sqlalchemy import text
 
+from backend.app.agent.budgets import query_daily_tokens_used
+from backend.app.agent.llm.gemini import get_gemini_capabilities
+from backend.app.agent.llm.ollama import get_ollama_capabilities
 from backend.app.agent.queue import JobEnqueueConflictError, enqueue_investigation_job
 from backend.app.api.models import StrictModel
 from backend.app.core.audit import append_audit_entry
@@ -480,14 +483,8 @@ def reinvestigate_incident(
     actor: Annotated[str, Depends(require_scope("operate"))],
     state: AppStateDep,
 ) -> dict[str, Any]:
-    """Queue a baseline re-investigation job respecting concurrency and re-investigation caps."""
+    """Queue an agent or baseline re-investigation job respecting concurrency & caps."""
     _require_ulid(incident_id, "incident_id")
-    if body.mode == "agent":
-        raise AppError(
-            status_code=422,
-            code="E_MODE_UNAVAILABLE",
-            message="Agentic LLM mode is implemented in M5; use mode='baseline'.",
-        )
 
     with state.session_factory() as session:
         with session.begin():
@@ -729,13 +726,66 @@ def get_investigation_detail(
     }
 
 
+@router.get("/investigations/{investigation_id}/steps")
+def list_investigation_steps(
+    investigation_id: str,
+    _actor: Annotated[str, Depends(require_scope("read"))],
+    session: DbSessionDep,
+    after_step: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    """Return chronological sanitized agent_tool_calls trace for an investigation."""
+    _require_ulid(investigation_id, "investigation_id")
+    exists = session.execute(
+        text("SELECT id FROM agent_investigations WHERE id = :id"), {"id": investigation_id}
+    ).first()
+    if exists is None:
+        raise AppError(status_code=404, code="E_NOT_FOUND", message="Investigation not found.")
+
+    rows = session.execute(
+        text(
+            """
+            SELECT step, tool_name, args_json, policy_decision, policy_reason, status,
+                   error_code, result_json, duration_ms, thought_summary, created_at
+            FROM agent_tool_calls
+            WHERE investigation_id = :id AND step > :after_step
+            ORDER BY step ASC
+            """
+        ),
+        {"id": investigation_id, "after_step": after_step},
+    ).fetchall()
+    items = []
+    for r in rows:
+        res_obj = json.loads(str(r[7])) if r[7] else {}
+        items.append(
+            {
+                "step": int(r[0]),
+                "tool_name": str(r[1]),
+                "args": json.loads(str(r[2])),
+                "policy_decision": str(r[3]),
+                "policy_reason": r[4],
+                "status": str(r[5]),
+                "error_code": r[6],
+                "result_summary": {
+                    "ok": res_obj.get("ok"),
+                    "evidence_ids": res_obj.get("evidence_ids", []),
+                    "truncated": res_obj.get("truncated", False),
+                    "error": res_obj.get("error"),
+                },
+                "duration_ms": int(r[8] or 0),
+                "thought_summary_untrusted": str(r[9] or ""),
+                "created_at": str(r[10]),
+            }
+        )
+    return {"items": items, "next_cursor": None}
+
+
 @router.get("/agent/status")
 def get_agent_queue_status(
     _actor: Annotated[str, Depends(require_scope("read"))],
     session: DbSessionDep,
     state: AppStateDep,
 ) -> dict[str, Any]:
-    """Return persistent agent_jobs queue depth and runtime mode status."""
+    """Return persistent agent_jobs queue depth, circuit state, and daily token usage."""
     queued = session.execute(
         text("SELECT COUNT(*) FROM agent_jobs WHERE status = 'queued'")
     ).scalar()
@@ -743,6 +793,8 @@ def get_agent_queue_status(
         text("SELECT COUNT(*) FROM agent_jobs WHERE status IN ('leased', 'running')")
     ).scalar()
     dead = session.execute(text("SELECT COUNT(*) FROM agent_jobs WHERE status = 'dead'")).scalar()
+    csnap = state.llm_circuit_breaker.snapshot()
+    tokens_today = query_daily_tokens_used(session)
     return {
         "queue": {
             "queued": int(queued or 0),
@@ -750,10 +802,39 @@ def get_agent_queue_status(
             "dead": int(dead or 0),
         },
         "analysis_mode": state.settings.analysis_mode,
-        "worker_mode": "baseline_deterministic",
-        "circuit": {"state": "not_active_m4", "opens_at": None},
+        "worker_mode": "agent_with_baseline_fallback",
+        "circuit": {"state": csnap.state, "opens_at": csnap.opens_at},
+        "tokens_today": tokens_today,
+        "budget_today": state.settings.daily_token_budget,
         "provider": state.settings.llm_provider,
         "model": state.settings.llm_model or None,
+    }
+
+
+@router.get("/llm/status")
+def get_llm_status(
+    _actor: Annotated[str, Depends(require_scope("read"))],
+    session: DbSessionDep,
+    state: AppStateDep,
+) -> dict[str, Any]:
+    """Return non-secret LLM provider capabilities, circuit breaker state, and token usage."""
+    csnap = state.llm_circuit_breaker.snapshot()
+    cap = (
+        get_ollama_capabilities(state.settings)
+        if state.settings.llm_provider == "ollama"
+        else get_gemini_capabilities(state.settings)
+    )
+    return {
+        "provider": cap.provider,
+        "model": cap.model,
+        "configured": cap.configured,
+        "supports_function_calling": cap.supports_function_calling,
+        "supports_structured_output": cap.supports_structured_output,
+        "circuit": csnap.state,
+        "opens_at": csnap.opens_at,
+        "last_error_class": csnap.last_error_class,
+        "tokens_today": query_daily_tokens_used(session),
+        "budget_today": state.settings.daily_token_budget,
     }
 
 

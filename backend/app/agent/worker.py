@@ -5,6 +5,7 @@ import asyncio
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.agent.baseline import BaselineInvestigationResult, run_baseline_investigation
+from backend.app.agent.llm.circuit import LLMCircuitBreaker
 from backend.app.agent.queue import (
     LeasedJob,
     complete_job,
@@ -12,6 +13,7 @@ from backend.app.agent.queue import (
     lease_next_job,
     mark_job_running,
 )
+from backend.app.agent.runtime import AgentRunOutcome, run_agent_investigation
 from backend.app.backup.store import BackupStore
 from backend.app.core.sse import SSEHub
 from backend.app.settings import Settings
@@ -24,9 +26,9 @@ def process_leased_job(
     job: LeasedJob,
     settings: Settings,
     sse_hub: SSEHub | None = None,
-) -> BaselineInvestigationResult | None:
-    """Execute one leased investigation job using the deterministic M4 baseline workflow."""
-    _ = settings
+    circuit_breaker: LLMCircuitBreaker | None = None,
+) -> BaselineInvestigationResult | AgentRunOutcome | None:
+    """Execute one leased investigation job via M5 agent or M4 deterministic baseline."""
     mark_job_running(session_factory, job.id)
     if sse_hub is not None:
         sse_hub.publish(
@@ -36,15 +38,29 @@ def process_leased_job(
 
     try:
         if job.job_type in ("investigate", "reinvestigate"):
-            result = run_baseline_investigation(
-                session_factory,
-                backup_store,
-                incident_id=job.incident_id,
-                job_id=job.id,
-                sse_hub=sse_hub,
-            )
+            mode = str(job.payload.get("mode") or settings.analysis_mode).lower()
+            use_agent = mode == "agent" or (mode == "auto" and settings.gemini_configured)
+            if use_agent:
+                result: BaselineInvestigationResult | AgentRunOutcome = run_agent_investigation(
+                    session_factory,
+                    backup_store,
+                    incident_id=job.incident_id,
+                    settings=settings,
+                    job_id=job.id,
+                    job_type=job.job_type,
+                    sse_hub=sse_hub,
+                    circuit_breaker=circuit_breaker,
+                )
+            else:
+                result = run_baseline_investigation(
+                    session_factory,
+                    backup_store,
+                    incident_id=job.incident_id,
+                    job_id=job.id,
+                    sse_hub=sse_hub,
+                )
         else:
-            raise ValueError(f"Unsupported M4 job_type '{job.job_type}'.")
+            raise ValueError(f"Unsupported M5 job_type '{job.job_type}'.")
 
         complete_job(session_factory, job.id)
         if sse_hub is not None:
@@ -69,6 +85,7 @@ def drain_pending_jobs(
     *,
     settings: Settings,
     sse_hub: SSEHub | None = None,
+    circuit_breaker: LLMCircuitBreaker | None = None,
     max_jobs: int = 50,
 ) -> int:
     """Synchronously drain due queued jobs (useful for deterministic tests and CLI)."""
@@ -83,13 +100,14 @@ def drain_pending_jobs(
             job=job,
             settings=settings,
             sse_hub=sse_hub,
+            circuit_breaker=circuit_breaker,
         )
         processed += 1
     return processed
 
 
 class InvestigationWorker:
-    """Background async worker polling SQLite agent_jobs and running deterministic baseline."""
+    """Background async worker polling SQLite agent_jobs and running agent or baseline."""
 
     def __init__(
         self,
@@ -98,12 +116,14 @@ class InvestigationWorker:
         backup_store: BackupStore,
         settings: Settings,
         sse_hub: SSEHub | None = None,
+        circuit_breaker: LLMCircuitBreaker | None = None,
         poll_interval_s: float = 0.5,
     ) -> None:
         self._session_factory = session_factory
         self._backup_store = backup_store
         self._settings = settings
         self._sse_hub = sse_hub
+        self._circuit_breaker = circuit_breaker
         self._poll_interval_s = poll_interval_s
         self._stop_event = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
@@ -139,6 +159,7 @@ class InvestigationWorker:
                         job=job,
                         settings=self._settings,
                         sse_hub=self._sse_hub,
+                        circuit_breaker=self._circuit_breaker,
                     )
             except Exception:
                 pass
