@@ -1,0 +1,15 @@
+repos:
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.5.0
+    hooks:
+      - id: detect-secrets
+        args: ["--baseline", ".secrets.baseline"]
+        exclude: ^(frontend/package-lock\.json|requirements\.lock|docs/CyberSentinel_Development_Blueprint\.docx)$
+
+  - repo: local
+    hooks:
+      - id: forbid-env-commit
+        name: Forbid committing .env or runtime data files
+        entry: python -c "import sys; bad=[f for f in sys.argv[1:] if f=='.env' or f.startswith('data/')]; sys.exit(1 if bad else 0)"
+        language: system
+        pass_filenames: true

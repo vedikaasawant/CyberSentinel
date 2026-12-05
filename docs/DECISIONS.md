@@ -1,0 +1,36 @@
+# docs/DECISIONS.md — Architecture & Implementation Decisions Log
+
+Every deviation, dependency pin rationale, and blueprint clarification is recorded here per [docs/BLUEPRINT.md](BLUEPRINT.md) Section 18.1.
+
+## D-001 — Python 3.12.10 User-Local Installation Alongside Python 3.10.11 (2026-12-05)
+
+- **Context:** The workstation had `Python 3.10.11` installed, while Blueprint Section 0.3 (A1) and Section 12.2 specify `Python 3.12`.
+- **Verification:** PyPI metadata checks showed current releases of `pydantic-ai-slim`, `fastapi`, `uvicorn`, `sqlalchemy`, `pydantic-settings`, `python-ulid`, `watchdog`, `fpdf2`, and `pre-commit` all declare `Requires-Python >=3.11`, and `tomllib` (for `config/default.toml`) is stdlib in Python 3.11+.
+- **Decision:** Installed official `Python 3.12.10` (64-bit) user-locally into `%LocalAppData%\Programs\Python\Python312` (`InstallAllUsers=0`) without removing Python 3.10.11. Project `.venv` uses Python 3.12.10.
+
+## D-002 — Node.js v26.14.0 LTS User-Local Installation (2026-12-05)
+
+- **Context:** Blueprint Section 0.3 (A1) mentions `Node 20`, whereas Section 12.2 specifies `Node.js current LTS`. No Node.js runtime was installed on the workstation.
+- **Verification:** Current `nodejs.org` LTS is `v26.14.0` (Lithium). Current npm registry packages `react-router@8.5.3` (`>=22.22.0`), `vitest@5.1.2` (`^22.12.0 || ^24.0.0 || >=26.0.0`), and `jsdom@31.0.1` (`^22.22.2 || ^24.15.0 || >=26.0.0`) reject Node 20.
+- **Decision:** Installed official `Node.js v26.14.0` win-x64 zip (SHA-256 verified against `SHASUMS256.txt`) user-locally into `%LocalAppData%\Programs\nodejs` and appended to User `PATH`, avoiding administrator elevation prompts.
+
+## D-003 — Pre-Commit Secret Scanning with `detect-secrets` (2026-12-05)
+
+- **Context:** Blueprint Section 13.9 recommends a secret scanner such as `gitleaks` in the pre-commit hook. `gitleaks` is not pre-installed on this Windows workstation.
+- **Decision:** Configured `.pre-commit-config.yaml` using `detect-secrets` (Python-native inside `.venv`) plus `.secrets.baseline`, alongside `.gitignore` enforcement for `.env`, `data/`, and tokens.
+
+## D-004 — `backend/app/approvals/` Package Directory (2026-12-05)
+
+- **Context:** Blueprint Section 12.1 omits `approvals/` in the directory tree, while Section 14 M6 explicitly specifies `approvals/service.py`.
+- **Decision:** Added `backend/app/approvals/` as a dedicated module directory in M0 so M6 aligns cleanly without restructuring.
+
+## D-005 — Tailwind CSS v4 Vite Integration (2026-12-05)
+
+- **Context:** `tailwindcss@4.3.5` pairs natively with `@tailwindcss/vite` using CSS `@import "tailwindcss";` and `@theme` tokens (`src/styles/tokens.css`), while Section 12.1 also lists `tailwind.config.ts`.
+- **Decision:** Use `@tailwindcss/vite` + `src/styles/tokens.css` (preserving `tailwind.config.ts` / `@config` compatibility if needed) so all blueprint colour/typography tokens (`#F6F7F9`, `#1F4E79`, `IBM Plex Sans`, `IBM Plex Mono`) render cleanly in Vite 8.
+
+## D-006 — Blueprint Gap Notes & Deferred Clarifications for M1–M6
+
+- **Schema ordering (`001_init.sql`):** In Blueprint Section 9.2, `incident_evidence` references `agent_tool_calls(id)` which appears in Section 9.3. At M1, `001_init.sql` will define `agent_tool_calls` before `incident_evidence` (or keep valid FK ordering) so strict schema creation succeeds cleanly.
+- **Health endpoint path:** Section 10.1 states `/api/v1` base path and Section 10.2 lists `GET /health`. In M0, we expose `GET /api/v1/health` (canonical) and `GET /health` (convenience alias returning the same JSON payload) so both `http://127.0.0.1:8787/api/v1/health` and `/health` work seamlessly.
+- **Pinned M0 versions:** Exact frozen versions are recorded in `requirements.lock` and `frontend/package-lock.json` after M0 smoke verification.

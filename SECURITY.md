@@ -1,0 +1,51 @@
+# SECURITY.md — CyberSentinel Security Model & Controls
+
+This document defines the threat model, trust boundaries, implemented controls, and honest residual limitations of CyberSentinel as specified in [docs/BLUEPRINT.md](docs/BLUEPRINT.md) Section 13.
+
+## 1. Threat Model & Trust Boundaries
+
+- **Protected Assets**:
+  - Synthetic files inside `CS_SANDBOX_ROOT` (`C:/CyberSentinelLab/sandbox`).
+  - Content-addressed backup repository and manifests (`./data/backup_repo/`).
+  - SQLite database, audit chain, API token (`./data/.api_token`), and LLM API key (`.env`).
+- **Actors & Trust Levels**:
+  - **Local Operator (Human)**: Trusted at approval UI; all state-changing actions require explicit confirmation and valid `plan_hash`.
+  - **Endpoint Telemetry & File/Process Names**: **Untrusted.** Treated as potentially adversarial input (prompt injection / path spoofing).
+  - **LLM Output & Model Rationale**: **Untrusted.** Validated by Pydantic schemas, constrained by the independent policy engine, and displayed escaped in `UntrustedText` blocks.
+  - **Collector Process**: Authenticates event batches via HMAC-SHA256 (`CS_COLLECTOR_SECRET`) and monotonic sequence numbers.
+
+## 2. Security Controls Matrix
+
+| Control Area | Requirement / Mechanism | Planned Module / Code Location | Verification Suite |
+| --- | --- | --- | --- |
+| Filesystem Sandboxing | `SandboxFS` enforces sentinel `.cybersentinel_sandbox`, relative paths only, rejects traversal (`..`), UNC, ADS, reserved device names, >10 MB | `backend/app/sandbox/` (M2) | Adversarial path suite (M2) |
+| Windows Reparse Points | `os.lstat` checks `FILE_ATTRIBUTE_REPARSE_POINT` on every path segment + `GetFinalPathNameByHandle` check after open | `backend/app/sandbox/reparse.py` (M2) | Junction-swap test (M2) |
+| Local API Access Controls | Loopback bind (`127.0.0.1`), `Host`/`Origin` validation, `X-CS-Token`, rate limits (30/min mutating), no prod CORS | `backend/app/main.py`, `deps.py` (M1+) | Auth matrix test (M1) |
+| Approval Validation | 7-point execution guard: `approved`, unexpired, recomputed `plan_hash`, source re-hash, target check, atomic `consumed` update | `backend/app/approvals/service.py`, `agent/policy.py` (M5–M6) | `S16` bypass suite (M6) |
+| Restricted Agent Tools | Only 20 typed tools (`T01`–`T20`); IDs only (no paths/commands); no `subprocess`, `os.system`, or `shutil.rmtree` in agent code | `backend/app/agent/tools/` (M5) | Static import & policy tests (M5) |
+| Backup Integrity | Atomic temp-write + `fsync` + `os.replace`; manifest SHA-256 chain; `metadata`, `sampled`, `full` verification tiers | `backend/app/backup/` (M3) | `S11`, `S13` crash/corrupt tests (M3) |
+| Safe Restoration | Pre-restore copy to `data/quarantine/<restoration_id>/` (never deleted), temp-write + hash verify + `os.replace`, or side-by-side mode | `backend/app/backup/restore.py` (M3, M6) | `S14` restore tests (M3, M6) |
+| Tamper-Evident Audit Log | SHA-256 hash chain (`entry_hash = SHA256(prev_hash + canonical JSON)`) + SQLite `BEFORE UPDATE/DELETE` abort triggers | `backend/app/core/audit.py` (M1) | 1,000-entry chain & tamper test (M1) |
+| Prompt Injection Defence | Boundary sanitization (`*_untrusted`), `tainted` marker detection, no text-to-action path, schema validation, fact-only posters | `backend/app/core/sanitize.py`, `agent/`, `awareness/safety.py` (M1–M7) | `S17` injection suite `I1`–`I12` (M5, M7) |
+| API Key & Secret Hygiene | `.env` gitignored; `SecretStr` in settings; never logged, stored in DB, sent to UI, or sent in prompts; pre-commit `detect-secrets` | `backend/app/settings.py`, `.pre-commit-config.yaml` (M0–M1) | Pre-commit hook & settings mask test (M0–M1) |
+| Simulator Safety | Refuses without `.cybersentinel_sandbox`, manifest check, and `LAB_MODE=true`; reversible byte transforms only | `lab/simulate.py` (M2) | Simulator safety tests (M2) |
+
+## 3. Honest Residual Limitations
+
+1. **Non-Immutable Backup Repository**: `./data/backup_repo/` resides on the same user-writable filesystem; malware running under the same user account could modify or delete objects and manifests together. Append-only semantics are an application convention, and hash chains are **tamper-evident**, not tamper-proof.
+2. **Windows Symlink TOCTOU**: Windows lacks `O_NOFOLLOW`; checking `FILE_ATTRIBUTE_REPARSE_POINT` before open and `GetFinalPathNameByHandle` after open reduces but does not eliminate TOCTOU race risk.
+3. **Collector & Process Attribution**: User-mode `psutil` polling (1s) can miss brief processes; file events do not identify the writing process natively; a privileged attacker can terminate the collector (detected only via `R7` silence).
+4. **Slow Low-Volume Evasion & Semantic Tampering**: Attacks operating below rate thresholds (`S04`) or modifying document semantics without altering structure/entropy remain detectable only via canary/manual review.
+5. **LLM Residual Risk**: Prompt-injection defences reduce risk on tested patterns (`I1`–`I12`) but cannot guarantee immunity against novel attacks.
+
+## 4. Test Evidence
+
+- **M0**: Secret scanning pre-commit configuration initialized (`detect-secrets` + `.gitignore` verification). `S16` and `S17` suites are scheduled for M5–M7 and M9.
+
+## 5. Responsible Use & Key Rotation
+
+- Run CyberSentinel **only** on authorized machines using synthetic data (`C:/CyberSentinelLab/sandbox`). Never place real confidential or personal data into prompts or the sandbox.
+- **If an API key is ever exposed** in logs, screenshots, or chat:
+  1. Immediately revoke and regenerate the key in Google AI Studio.
+  2. Update `GEMINI_API_KEY` in local `.env` only.
+  3. Rotate `CS_COLLECTOR_SECRET` and delete `./data/.api_token` (regenerated on next startup) if local tokens were exposed.

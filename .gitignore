@@ -1,0 +1,44 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Node & Frontend build artifacts
+frontend/node_modules/
+frontend/dist/
+npm-debug.log*
+
+# Runtime application data & logs (never commit)
+data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+.api_token
+
+# Evaluation generated outputs
+eval/results/
+
+# External sandbox path safety ignore (if ever misconfigured locally)
+/sandbox/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,65 @@
+# CyberSentinel non-secret default configuration
+# Secrets (API keys, HMAC secrets, API tokens) must ONLY live in .env or data/.api_token.
+
+[app]
+name = "CyberSentinel"
+version = "0.1.0"
+env = "dev"
+data_dir = "./data"
+sandbox_root = "C:/CyberSentinelLab/sandbox"
+lab_mode = false
+
+[server]
+bind_host = "127.0.0.1"
+port = 8787
+rate_limit_mutating_per_min = 30
+sse_keepalive_s = 15
+sse_replay_ring_size = 500
+
+[collector]
+heartbeat_interval_s = 5
+process_poll_interval_s = 1
+batch_max_events = 500
+batch_flush_interval_s = 1
+
+[detection]
+r1_mass_modify_count = 8
+r1_window_s = 10
+r2_mass_rename_count = 5
+r2_window_s = 10
+r3_entropy_count = 3
+r3_entropy_delta_min = 2.0
+r3_entropy_floor = 7.2
+r7_missed_heartbeats = 3
+dedupe_bucket_s = 300
+reinvestigate_debounce_s = 20
+
+[backup]
+backup_interval_s = 600
+verify_interval_s = 300
+sampled_verify_fraction = 0.20
+full_verify_max_files = 500
+full_verify_max_bytes = 209715200
+max_file_bytes = 10485760
+
+[approvals]
+expiry_minutes = 30
+max_reproposals = 2
+
+[agent]
+analysis_mode = "auto"
+llm_provider = "gemini"
+llm_model = ""
+ollama_base_url = "http://127.0.0.1:11434"
+max_steps = 14
+max_seconds = 120
+max_tokens_in = 60000
+max_tokens_out = 8000
+max_same_tool_calls = 4
+max_verify_integrity_calls = 3
+max_invalid_retries = 3
+max_reinvestigations = 3
+daily_token_budget = 300000
+llm_timeout_s = 30
+circuit_failure_threshold = 3
+circuit_open_seconds = 300
