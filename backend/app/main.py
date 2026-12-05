@@ -8,11 +8,14 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from backend.app.agent.queue import recover_interrupted_jobs
+from backend.app.agent.worker import InvestigationWorker
 from backend.app.api.routers import (
     audit,
     backups,
     endpoints,
     health,
+    incidents,
     stream,
 )
 from backend.app.api.routers import (
@@ -43,6 +46,7 @@ def _build_app_state(cfg: Settings, *, api_token_override: str | None = None) ->
     sse_hub = SSEHub(replay_size=500, keepalive_s=15.0)
     backup_store = BackupStore(cfg.resolved_data_dir / "backup_repo")
     recover_interrupted_backups(session_factory, backup_store, sse_hub=sse_hub)
+    recover_interrupted_jobs(session_factory, sse_hub=sse_hub)
     backup_engine = LocalBackupEngine(session_factory, backup_store, sse_hub=sse_hub)
     backup_scheduler = BackupScheduler(
         session_factory=session_factory,
@@ -53,6 +57,12 @@ def _build_app_state(cfg: Settings, *, api_token_override: str | None = None) ->
         verify_interval_s=cfg.verify_interval_s,
         enabled=True,
     )
+    investigation_worker = InvestigationWorker(
+        session_factory=session_factory,
+        backup_store=backup_store,
+        settings=cfg,
+        sse_hub=sse_hub,
+    )
     return AppState(
         settings=cfg,
         engine=engine,
@@ -62,6 +72,7 @@ def _build_app_state(cfg: Settings, *, api_token_override: str | None = None) ->
         backup_store=backup_store,
         backup_engine=backup_engine,
         backup_scheduler=backup_scheduler,
+        investigation_worker=investigation_worker,
     )
 
 
@@ -83,9 +94,11 @@ async def _heartbeat_watchdog_loop(state: AppState, stop_event: asyncio.Event) -
                         "detection_id": det.id,
                         "rule_id": det.rule_id,
                         "severity": det.severity,
-                        "incident_id": None,
+                        "incident_id": det.incident_id,
                     },
                 )
+                for ev_type, ev_data in det.sse_events:
+                    state.sse_hub.publish(ev_type, ev_data)
         except Exception:
             pass
         try:
@@ -113,10 +126,12 @@ def create_app(
         if enable_watchdog:
             watchdog_task = asyncio.create_task(_heartbeat_watchdog_loop(state, stop_event))
             state.backup_scheduler.start()
+            state.investigation_worker.start()
         try:
             yield
         finally:
             stop_event.set()
+            await state.investigation_worker.stop()
             state.backup_scheduler.shutdown()
             if watchdog_task is not None:
                 watchdog_task.cancel()
@@ -162,6 +177,7 @@ def create_app(
     app.include_router(ingest_router)
     app.include_router(endpoints.router)
     app.include_router(backups.router)
+    app.include_router(incidents.router)
 
     dist_dir = cfg.frontend_dist_dir
     assets_dir = dist_dir / "assets"

@@ -111,8 +111,10 @@ async def post_ingest_batch(
                 "detection_id": det.id,
                 "rule_id": det.rule_id,
                 "severity": det.severity,
-                "incident_id": None,
+                "incident_id": det.incident_id,
             },
         )
+        for ev_type, ev_data in det.sse_events:
+            state.sse_hub.publish(ev_type, ev_data)
 
     return outcome.response

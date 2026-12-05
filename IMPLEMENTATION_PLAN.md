@@ -10,8 +10,8 @@ Deviations and dependency decisions: [docs/DECISIONS.md](docs/DECISIONS.md).
 | M0 | Repository and environment setup | `verified` | 2026-12-05 | `c3fbe24` | `m0-verified` | [M0_VERIFICATION.md](docs/milestones/M0_VERIFICATION.md) |
 | M1 | Database, backend and application foundation | `verified` | 2026-12-05 | `5ec6cf6` | `m1-verified` | [M1_VERIFICATION.md](docs/milestones/M1_VERIFICATION.md) |
 | M2 | Endpoint collector and detection engine | `verified` | 2026-12-05 | `199ed9d` | `m2-verified` | [M2_VERIFICATION.md](docs/milestones/M2_VERIFICATION.md) |
-| M3 | Backup, verification and restoration engine | `verified` | 2026-12-05 | committed on `main` | `m3-verified` | [M3_VERIFICATION.md](docs/milestones/M3_VERIFICATION.md) |
-| M4 | Incident management and evidence collection | `not_started` | — | — | — | — |
+| M3 | Backup, verification and restoration engine | `verified` | 2026-12-05 | `d650d40` | `m3-verified` | [M3_VERIFICATION.md](docs/milestones/M3_VERIFICATION.md) |
+| M4 | Incident management and evidence collection | `verified` | 2026-12-05 | committed on `main` | `m4-verified` | [M4_VERIFICATION.md](docs/milestones/M4_VERIFICATION.md) |
 | M5 | Functional AI agent and tool calling | `not_started` | — | — | — | — |
 | M6 | Approval workflow and secure action execution | `not_started` | — | — | — | — |
 | M7 | Awareness poster studio | `not_started` | — | — | — | — |
@@ -19,20 +19,20 @@ Deviations and dependency decisions: [docs/DECISIONS.md](docs/DECISIONS.md).
 | M9 | Testing, evaluation and security hardening | `not_started` | — | — | — | — |
 | M10 | Demo preparation and documentation | `not_started` | — | — | — | — |
 
-## Current Milestone: M3 — Backup, Verification and Restoration Engine (Verified)
+## Current Milestone: M4 — Incident Management and Evidence Collection (Verified)
 
-**Objective:** Content-addressed deduplicated backup store, deterministic manifests, scheduled & crash-safe backups, three-tier integrity verification (`R6`), deterministic 7-signal clean-point scorer, and selective authorized restoration with pre-restore quarantine preservation.
+**Objective:** Transactional detection correlation & deduplication, lifecycle state guards, provenance-tagged multi-source evidence collection, rename/modify affected-file lineage, deterministic timeline, persistent investigation queue with crash recovery, deterministic baseline responder (`S01`–`S12` recorded), factual report generation, and incident REST + SSE APIs.
 
-### M3 Tasks & Acceptance Criteria
+### M4 Tasks & Acceptance Criteria
 
-- [x] `BackupEngine` & `BackupStore` (`store.py`, `engine.py`) with SHA-256 deduplication, atomic temp-write + handle verification + `os.replace`, and no silent overwrite (`BackupCorruptionError`)
-- [x] Deterministic manifests & format structure validation (`manifest.py`, `structure.py`)
-- [x] Single-flight overlap locking (`BackupConflictError`), APScheduler (`scheduler.py`), and startup crash recovery (`S11`)
-- [x] Three-tier verification (`metadata`, `sampled`, `full`) with `R6` health alerts (`S13`) and explicit non-immutability / checksum disclaimers
-- [x] Deterministic 7-signal `assess_snapshot` scorer (`T, L, S, E, X, H, D`), `MANDATORY_UNCERTAINTIES`, and `TYPE_ENTROPY_BASELINES` fallback (`S12`)
-- [x] Selective restoration (`restore.py`) with 7-point approval validation, atomic `consumed` guard, pre-restore quarantine, `in_place`/`side_by_side` modes, `S14` partial handling, and no open HTTP restore endpoint until M6
-- [x] Real E2E synthetic recovery demo + unit/integration/security tests recorded in [M3_VERIFICATION.md](docs/milestones/M3_VERIFICATION.md)
-- [x] Commit `M3: Backup, verification and restoration engine` and tag `m3-verified`
+- [x] Incident correlation (`dedupe.py`, `severity.py`, `manager.py`) preventing duplicate open incidents (`ux_inc_open_dedupe`, `S18`, concurrent race tests) and escalating severity deterministically
+- [x] Multi-source provenance-tagged evidence collection (`evidence.py`), taint flagging, strict process non-attribution, and `directly_affected` vs `potentially_affected` lineage tracking
+- [x] Deterministic chronological timeline builder (`timeline.py`) from persisted timestamps
+- [x] Persistent investigation queue (`queue.py`, `worker.py`) with 150 s leases, bounded retries, duplicate job suppression, and startup crash recovery
+- [x] Zero-LLM deterministic baseline (`baseline.py`) and factual report builder (`reports/facts.py`) reusing `assess_snapshot` with explicit uncertainties and pending `approval_requests`
+- [x] Incident, evidence, timeline, affected-file, recommendation, investigation, and report APIs (`incidents.py`) + SSE lifecycle events (no open restore route)
+- [x] M3 scoring (`31 suspect`) and `rto_s` (`76.3 ms` selective restore) clarification + `S01`–`S12` baseline & live M4 E2E results recorded in [M4_VERIFICATION.md](docs/milestones/M4_VERIFICATION.md)
+- [x] Commit `M4: Incident management and evidence collection` and tag `m4-verified`
 
 ## Risks, Open Questions & Scope Priority
 

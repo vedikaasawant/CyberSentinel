@@ -26,8 +26,8 @@ Measured against the seeded 30-file synthetic sandbox (`lab/make_sandbox.py --se
 - **Deduplicated Repeat Backup (`SNAP2`):** `files=30 bytes=168371 new=0 dedup=30 dur_s=0.5`
 - **Three-Tier Verification (`VERIFY`):** `meta_ms=63(ok) sampled_ms=47(ok) full_ms=109(ok)`
 - **Clean-Point Scoring Pre-Attack (`ASSESS_S1`):** `{'verified_structural': 30, 'likely_clean': 0, 'unverified': 0, 'suspect': 0}`
-- **Clean-Point Scoring During Active `S01` (`ASSESS_S3`):** `{'verified_structural': 0, 'likely_clean': 0, 'unverified': 0, 'suspect': 31}`
-- **Authorized Selective Restoration (`RESTORE`):** `status=verified files=3 rto_s=0.0763 data_loss_window_s=11.232`
+- **Clean-Point Scoring During Active `S01` (`ASSESS_S3`):** `{'verified_structural': 0, 'likely_clean': 0, 'unverified': 0, 'suspect': 31}` *(Snapshot 2 contained 30 synthetic files + 1 `.sim_state.json`; all 31 scored `suspect` due to valid snapshot-wide `T=fail` per Section 8.7, not because all 31 were directly altered — verified in M4)*
+- **Authorized Selective Restoration (`RESTORE`):** `status=verified files=3 rto_s=0.0763 data_loss_window_s=11.232` *(measured selective restoration execution time from `approval_granted_at` to post-restore hash verification, not full end-to-end incident recovery duration)*
 
 ## 3. Automated Test & Integrity Verification
 

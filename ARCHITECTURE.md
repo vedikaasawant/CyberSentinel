@@ -73,6 +73,6 @@ Verdicts: `suspect`, `unverified`, `likely_clean`, `verified_structural`. Weight
 
 All architecture choices, package pins, and deviations from `docs/BLUEPRINT.md` are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 
-## 7. Current Status (M3)
+## 7. Current Status (M4)
 
-As of Milestone M3, the SQLite WAL foundation (`M1`), `SandboxFS` & separate endpoint collector (`M2`), deterministic detection engine `R1`–`R8`, and the local content-addressed backup, verification, clean-point scoring, and selective restoration engine (`backend/app/backup/`) are implemented and verified. Backup snapshots are persisted under `data/backup_repo/`, pre-restore originals are quarantined under `data/quarantine/`, and restoration remains strictly internal/approval-gated until M6 approval workflows. Incident management (`M4`) and the AI investigation agent (`M5`) remain scheduled in subsequent milestones.
+As of Milestone M4, the SQLite WAL foundation (`M1`), `SandboxFS` & separate endpoint collector (`M2`), content-addressed backup/verification/scoring/restore engine (`M3`), incident correlation & deduplication (`backend/app/incidents/`), multi-source provenance-tagged evidence collection & lineage-aware affected-file classification, deterministic incident timeline, persistent `agent_jobs` queue & startup recovery (`queue.py`, `worker.py`), zero-LLM deterministic baseline responder (`baseline.py`), factual report builder (`reports/facts.py`), and incident/investigation REST + SSE routes (`api/routers/incidents.py`) are implemented and verified. Autonomous LLM tool calling (`M5`) and human-approved restore execution APIs (`M6`) remain scheduled in subsequent milestones.

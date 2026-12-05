@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -11,6 +12,7 @@ from backend.app.core.ids import new_ulid
 from backend.app.core.time import format_utc_iso, parse_utc_iso
 from backend.app.detect.rules.base import (
     DetectionCandidate,
+    RuleConfig,
     StoredEventView,
     load_enabled_rules,
 )
@@ -26,6 +28,7 @@ from backend.app.detect.rules.r7_heartbeat_gap import (
 )
 from backend.app.detect.rules.r8_script_host import evaluate_r8
 from backend.app.detect.severity import apply_severity_floor
+from backend.app.incidents.manager import correlate_detections_in_tx
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +43,8 @@ class PersistedDetection:
     summary: str
     event_ids: tuple[int, ...]
     dedupe_key: str
+    incident_id: str | None = None
+    sse_events: tuple[tuple[str, dict[str, Any]], ...] = ()
 
 
 def _load_window_events(
@@ -96,9 +101,9 @@ def _load_baseline_maps(
 def _persist_candidates(
     session: Session,
     candidates: list[DetectionCandidate],
-    rules: dict[str, object],
+    rules: dict[str, RuleConfig],
 ) -> list[PersistedDetection]:
-    persisted: list[PersistedDetection] = []
+    raw_persisted: list[dict[str, Any]] = []
     for cand in candidates:
         existing = session.execute(
             text("SELECT id FROM detections WHERE dedupe_key = :dedupe_key LIMIT 1"),
@@ -135,16 +140,38 @@ def _persist_candidates(
                 "dedupe_key": cand.dedupe_key,
             },
         )
+        raw_persisted.append(
+            {
+                "id": det_id,
+                "rule_id": cand.rule_id,
+                "endpoint_id": cand.endpoint_id,
+                "ts": cand.ts,
+                "severity": severity,
+                "summary": cand.summary,
+                "event_ids": cand.event_ids,
+                "dedupe_key": cand.dedupe_key,
+            }
+        )
+
+    if not raw_persisted:
+        return []
+
+    corr = correlate_detections_in_tx(session, detections=raw_persisted, rules=rules)
+    persisted: list[PersistedDetection] = []
+    for idx, item in enumerate(raw_persisted):
+        det_id = str(item["id"])
         persisted.append(
             PersistedDetection(
                 id=det_id,
-                rule_id=cand.rule_id,
-                endpoint_id=cand.endpoint_id,
-                ts=cand.ts,
-                severity=severity,
-                summary=cand.summary,
-                event_ids=cand.event_ids,
-                dedupe_key=cand.dedupe_key,
+                rule_id=str(item["rule_id"]),
+                endpoint_id=str(item["endpoint_id"]),
+                ts=str(item["ts"]),
+                severity=str(item["severity"]),
+                summary=str(item["summary"]),
+                event_ids=tuple(item["event_ids"]),
+                dedupe_key=str(item["dedupe_key"]),
+                incident_id=corr.detection_incident_map.get(det_id),
+                sse_events=corr.sse_events if idx == len(raw_persisted) - 1 else (),
             )
         )
     return persisted

@@ -124,9 +124,11 @@ def emit_r6_backup_event(
                     "detection_id": det.id,
                     "rule_id": det.rule_id,
                     "severity": det.severity,
-                    "incident_id": None,
+                    "incident_id": det.incident_id,
                 },
             )
+            for ev_type, ev_data in det.sse_events:
+                sse_hub.publish(ev_type, ev_data)
 
 
 def recover_interrupted_backups(

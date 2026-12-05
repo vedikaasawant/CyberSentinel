@@ -56,8 +56,8 @@ Do not change the selected technology stack or architecture without a genuine te
 
 ## Current Milestone & Status
 
-- **Current Milestone:** M4 — Incident management and evidence collection (`not_started` — awaiting user approval)
-- **Last Verified Milestone:** M3 — Backup, verification and restoration engine (`verified`, tag `m3-verified`)
+- **Current Milestone:** M5 — Functional AI agent and tool calling (`not_started` — awaiting user approval)
+- **Last Verified Milestone:** M4 — Incident management and evidence collection (`verified`, tag `m4-verified`)
 
 ## Forbidden Actions
 
