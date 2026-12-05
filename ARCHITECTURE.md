@@ -73,6 +73,6 @@ Verdicts: `suspect`, `unverified`, `likely_clean`, `verified_structural`. Weight
 
 All architecture choices, package pins, and deviations from `docs/BLUEPRINT.md` are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 
-## 7. Current Status (M0)
+## 7. Current Status (M1)
 
-As of Milestone M0, only the FastAPI skeleton (`GET /health`), static frontend serving, settings loader, and build/test scaffolding are implemented. Database migrations (`M1`), telemetry/detection (`M2`), backup/restore (`M3`), incidents (`M4`), and AI agent (`M5`) are scheduled in subsequent milestones.
+As of Milestone M1, the SQLite WAL schema (`001_init.sql`, 31 tables), idempotent migration/seed runner, repositories, core utilities (`ids`, `time`, `hashing`, `entropy`, `sanitize`, `errors`, `audit`, `sse`), loopback/token/Origin security dependencies, and M1 API routers (`/api/v1/health`, `/api/v1/settings`, `/api/v1/rules`, `/api/v1/audit`, `/api/v1/audit/verify`, `/api/v1/stream`) are implemented and verified. Telemetry/detection (`M2`), backup/restore (`M3`), incidents (`M4`), and AI agent (`M5`) remain scheduled in subsequent milestones.

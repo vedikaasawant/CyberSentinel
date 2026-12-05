@@ -32,4 +32,26 @@ describe("App M0 shell", () => {
     });
     expect(screen.getByText("not initialized")).toBeInTheDocument();
   });
+
+  it("displays SQLite database as present when health reports db_ok true", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          status: "ok",
+          version: "0.1.0",
+          db_ok: true,
+          collector_status: "inactive",
+          llm_status: "configured",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText("present")).toBeInTheDocument();
+    });
+    expect(screen.getByText("LLM: configured")).toBeInTheDocument();
+  });
 });

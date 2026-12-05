@@ -34,3 +34,14 @@ Every deviation, dependency pin rationale, and blueprint clarification is record
 - **Schema ordering (`001_init.sql`):** In Blueprint Section 9.2, `incident_evidence` references `agent_tool_calls(id)` which appears in Section 9.3. At M1, `001_init.sql` will define `agent_tool_calls` before `incident_evidence` (or keep valid FK ordering) so strict schema creation succeeds cleanly.
 - **Health endpoint path:** Section 10.1 states `/api/v1` base path and Section 10.2 lists `GET /health`. In M0, we expose `GET /api/v1/health` (canonical) and `GET /health` (convenience alias returning the same JSON payload) so both `http://127.0.0.1:8787/api/v1/health` and `/health` work seamlessly.
 - **Pinned M0 versions:** Exact frozen versions are recorded in `requirements.lock` and `frontend/package-lock.json` after M0 smoke verification.
+
+## D-007 — Verified Node.js v26.14.0 Release Channel & Dependency Compatibility (2026-12-05)
+
+- **Context:** Verified installed Node.js `v26.14.0` directly against `https://nodejs.org/dist/index.json` rather than assuming release status.
+- **Observed Metadata:** `"version": "v26.14.0"`, `"date": "2026-11-30"`, `"lts": "Lithium"`, `"security": false`.
+- **Verification:** `pip check` reported `No broken requirements found.` and frontend `tsc --noEmit`, `vite build`, and `vitest run` all succeeded with pinned dependencies untouched.
+
+## D-008 — M1 Mutating Origin Enforcement & Seeded ULID Recipients (2026-12-05)
+
+- **Origin enforcement:** Mutating token-authenticated routes (`POST`, `PUT`, `PATCH`, `DELETE`) require an explicit `Origin` header matching loopback (`http://127.0.0.1:<port>`, `http://localhost:<port>`, `http://[::1]:<port>`, plus `:5173` in `dev` mode), returning `403 E_FORBIDDEN_ORIGIN` if missing or mismatched. Collector `/api/v1/ingest/batch` (M2) will authenticate via `X-CS-Signature` HMAC rather than browser `Origin`.
+- **Seeded recipients:** Synthetic recipients use valid deterministic 26-char Crockford Base32 ULIDs (`01JCYBERSENT1NE1REC0000001`–`...5`) so strict ULID validation applies uniformly across seeded and runtime rows.

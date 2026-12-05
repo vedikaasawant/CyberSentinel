@@ -7,8 +7,8 @@ Deviations and dependency decisions: [docs/DECISIONS.md](docs/DECISIONS.md).
 
 | Milestone | Title | Status | Date | Commit | Tag | Verification Report |
 | --- | --- | --- | --- | --- | --- | --- |
-| M0 | Repository and environment setup | `verified` | 2026-12-05 | committed on `main` | `m0-verified` | [M0_VERIFICATION.md](docs/milestones/M0_VERIFICATION.md) |
-| M1 | Database, backend and application foundation | `not_started` | — | — | — | — |
+| M0 | Repository and environment setup | `verified` | 2026-12-05 | `c3fbe24` | `m0-verified` | [M0_VERIFICATION.md](docs/milestones/M0_VERIFICATION.md) |
+| M1 | Database, backend and application foundation | `verified` | 2026-12-05 | committed on `main` | `m1-verified` | [M1_VERIFICATION.md](docs/milestones/M1_VERIFICATION.md) |
 | M2 | Endpoint collector and detection engine | `not_started` | — | — | — | — |
 | M3 | Backup, verification and restoration engine | `not_started` | — | — | — | — |
 | M4 | Incident management and evidence collection | `not_started` | — | — | — | — |
@@ -19,22 +19,19 @@ Deviations and dependency decisions: [docs/DECISIONS.md](docs/DECISIONS.md).
 | M9 | Testing, evaluation and security hardening | `not_started` | — | — | — | — |
 | M10 | Demo preparation and documentation | `not_started` | — | — | — | — |
 
-## Current Milestone: M0 — Repository and Environment Setup
+## Current Milestone: M1 — Database, Backend and Application Foundation (Verified)
 
-**Objective:** Establish a reproducible project skeleton, verified runtimes, pinned dependencies, foundational documentation, and a single-command startup (`python run.py`) serving `GET /api/v1/health` and the built React frontend.
+**Objective:** Persistent SQLite WAL database, numbered SQL migrations, core utilities, tamper-evident hash-chained audit log, loopback/token/Origin/rate-limit security, SSE replay hub, settings secret masking, and seeded rules (`R1`–`R8`) and synthetic recipients.
 
-### M0 Tasks & Acceptance Criteria
+### M1 Tasks & Acceptance Criteria
 
-- [x] Read complete blueprint and convert to `docs/BLUEPRINT.md`
-- [x] Verify and install user-local Python 3.12 and Node.js LTS alongside existing tools
-- [x] Create repository layout (`backend/`, `collector/`, `lab/`, `eval/`, `frontend/`, `config/`, `scripts/`, `docs/`)
-- [x] Create foundational docs (`AGENTS.md`, `README.md`, `ARCHITECTURE.md`, `SECURITY.md`, `IMPLEMENTATION_PLAN.md`, `docs/DECISIONS.md`)
-- [x] Configure `.gitignore`, `.env.example`, `config/default.toml`, `pyproject.toml`, and pre-commit secret scanning
-- [x] Pin Python (`requirements.lock`) and frontend (`package-lock.json`) dependencies after smoke tests
-- [x] Implement minimal FastAPI `/api/v1/health` endpoint + minimal `run.py` + minimal React shell
-- [x] Run `./scripts/setup.ps1`, `./scripts/test.ps1`, `ruff`, `pytest`, `tsc`, `vite build`, `vitest`, and `python run.py` smoke checks
-- [x] Record exact verification output in `docs/milestones/M0_VERIFICATION.md`
-- [x] Commit `M0: Repository and environment setup` and tag `m0-verified`
+- [x] SQLite schema (`001_init.sql`) with FK dependency ordering, `WAL`, `foreign_keys = ON`, and `audit_logs` immutability triggers
+- [x] Idempotent migration runner (`migrate.py`), transaction context (`session.py`), and repositories
+- [x] Core utilities (`ids.py`, `time.py`, `hashing.py`, `entropy.py`, `sanitize.py`, `errors.py`, `audit.py`, `sse.py`)
+- [x] `X-CS-Token`, `Host`/`Origin` guards, 30/min mutating rate limiter, secret masking, and `health`/`settings`/`rules`/`audit`/`stream` routers
+- [x] Idempotent seeding of detection rules `R1`–`R8`, 5 synthetic recipients, and non-secret `app_settings`
+- [x] Full verification (`18` pytest + `2` vitest + `ruff` + `tsc` + `pip check` + live `run.py` check) recorded in [M1_VERIFICATION.md](docs/milestones/M1_VERIFICATION.md)
+- [x] Commit `M1: Database, backend and application foundation` and tag `m1-verified`
 
 ## Risks, Open Questions & Scope Priority
 

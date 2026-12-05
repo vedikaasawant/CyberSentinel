@@ -80,6 +80,11 @@ class Settings(BaseSettings):
         return self.resolved_data_dir / "cybersentinel.db"
 
     @property
+    def api_token_path(self) -> Path:
+        """Return path to the local operator API token file."""
+        return self.resolved_data_dir / ".api_token"
+
+    @property
     def frontend_dist_dir(self) -> Path:
         """Return path to the compiled Vite frontend bundle."""
         return PROJECT_ROOT / "frontend" / "dist"

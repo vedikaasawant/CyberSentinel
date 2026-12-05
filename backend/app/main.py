@@ -1,80 +1,92 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from backend.app.api.routers import audit, health, stream
+from backend.app.api.routers import settings as settings_router
+from backend.app.core.errors import error_response, register_exception_handlers
+from backend.app.core.ids import new_ulid
+from backend.app.core.sse import SSEHub
+from backend.app.db.migrate import initialize_database
+from backend.app.db.session import create_db_engine, create_session_factory
+from backend.app.deps import AppState, load_or_create_api_token
 from backend.app.settings import Settings, get_settings
 
 ALLOWED_HOST_PREFIXES = ("127.0.0.1", "localhost", "[::1]", "testserver")
 
 
-class HealthResponse(BaseModel):
-    """Health check response schema."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    status: str
-    version: str
-    db_ok: bool
-    collector_status: str
-    llm_status: str
-
-
-def _build_health_payload(settings: Settings) -> HealthResponse:
-    """Compute honest runtime health status without hard-coded fake states."""
-    llm_state = "configured" if settings.gemini_configured else "unconfigured"
-    if settings.llm_provider == "none" or settings.analysis_mode == "baseline":
-        llm_state = "disabled"
-    return HealthResponse(
-        status="ok",
-        version=settings.app_version,
-        db_ok=settings.db_path.exists(),
-        collector_status="inactive",
-        llm_status=llm_state,
+def _build_app_state(cfg: Settings, *, api_token_override: str | None = None) -> AppState:
+    """Initialize SQLite schema/seeds, connection pool, SSE hub, and local API token."""
+    initialize_database(cfg)
+    engine = create_db_engine(cfg.db_path)
+    session_factory = create_session_factory(engine)
+    api_token = api_token_override or load_or_create_api_token(cfg.api_token_path)
+    sse_hub = SSEHub(replay_size=500, keepalive_s=15.0)
+    return AppState(
+        settings=cfg,
+        engine=engine,
+        session_factory=session_factory,
+        sse_hub=sse_hub,
+        api_token=api_token,
     )
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    """Construct the FastAPI application with loopback guards and static UI serving."""
+def create_app(
+    settings: Settings | None = None,
+    *,
+    api_token_override: str | None = None,
+) -> FastAPI:
+    """Construct the FastAPI application with database, security middleware, and routers."""
     cfg = settings or get_settings()
     openapi_url = "/api/v1/openapi.json" if cfg.cs_env == "dev" else None
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
+        state = _build_app_state(cfg, api_token_override=api_token_override)
+        application.state.cs = state
+        try:
+            yield
+        finally:
+            state.engine.dispose()
 
     app = FastAPI(
         title="CyberSentinel API",
         version=cfg.app_version,
         openapi_url=openapi_url,
+        lifespan=lifespan,
     )
+    register_exception_handlers(app)
 
     @app.middleware("http")
-    async def verify_loopback_host_header(request: Request, call_next):  # type: ignore[no-untyped-def]
+    async def request_context_and_host_guard(request: Request, call_next):  # type: ignore[no-untyped-def]
+        req_id = new_ulid()
+        request.state.request_id = req_id
+
         host_header = (request.headers.get("host") or "").split(":")[0].strip().lower()
         if host_header and host_header not in ALLOWED_HOST_PREFIXES:
-            return JSONResponse(
+            resp = error_response(
                 status_code=403,
-                content={
-                    "error": {
-                        "code": "E_FORBIDDEN_HOST",
-                        "message": "Only localhost / 127.0.0.1 Host headers are permitted.",
-                        "details": None,
-                        "request_id": None,
-                    }
-                },
+                code="E_FORBIDDEN_HOST",
+                message="Only localhost / 127.0.0.1 Host headers are permitted.",
+                details=None,
+                request_id=req_id,
             )
-        return await call_next(request)
+            resp.headers["X-Request-ID"] = req_id
+            return resp
 
-    api_router = APIRouter(prefix="/api/v1")
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = req_id
+        return response
 
-    @api_router.get("/health", response_model=HealthResponse)
-    def api_health() -> HealthResponse:
-        return _build_health_payload(cfg)
-
-    app.include_router(api_router)
-
-    @app.get("/health", response_model=HealthResponse)
-    def root_health() -> HealthResponse:
-        return _build_health_payload(cfg)
+    app.include_router(health.router)
+    app.include_router(settings_router.router)
+    app.include_router(audit.router)
+    app.include_router(stream.router)
 
     dist_dir = cfg.frontend_dist_dir
     assets_dir = dist_dir / "assets"

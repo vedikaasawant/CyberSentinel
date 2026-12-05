@@ -56,8 +56,8 @@ Do not change the selected technology stack or architecture without a genuine te
 
 ## Current Milestone & Status
 
-- **Current Milestone:** M1 — Database, backend and application foundation (`not_started` — awaiting user approval)
-- **Last Verified Milestone:** M0 — Repository and environment setup (`verified`, tag `m0-verified`)
+- **Current Milestone:** M2 — Endpoint collector and detection engine (`not_started` — awaiting user approval)
+- **Last Verified Milestone:** M1 — Database, backend and application foundation (`verified`, tag `m1-verified`)
 
 ## Forbidden Actions
 
