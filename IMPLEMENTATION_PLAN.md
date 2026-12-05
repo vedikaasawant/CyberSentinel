@@ -8,8 +8,8 @@ Deviations and dependency decisions: [docs/DECISIONS.md](docs/DECISIONS.md).
 | Milestone | Title | Status | Date | Commit | Tag | Verification Report |
 | --- | --- | --- | --- | --- | --- | --- |
 | M0 | Repository and environment setup | `verified` | 2026-12-05 | `c3fbe24` | `m0-verified` | [M0_VERIFICATION.md](docs/milestones/M0_VERIFICATION.md) |
-| M1 | Database, backend and application foundation | `verified` | 2026-12-05 | committed on `main` | `m1-verified` | [M1_VERIFICATION.md](docs/milestones/M1_VERIFICATION.md) |
-| M2 | Endpoint collector and detection engine | `not_started` | — | — | — | — |
+| M1 | Database, backend and application foundation | `verified` | 2026-12-05 | `5ec6cf6` | `m1-verified` | [M1_VERIFICATION.md](docs/milestones/M1_VERIFICATION.md) |
+| M2 | Endpoint collector and detection engine | `verified` | 2026-12-05 | committed on `main` | `m2-verified` | [M2_VERIFICATION.md](docs/milestones/M2_VERIFICATION.md) |
 | M3 | Backup, verification and restoration engine | `not_started` | — | — | — | — |
 | M4 | Incident management and evidence collection | `not_started` | — | — | — | — |
 | M5 | Functional AI agent and tool calling | `not_started` | — | — | — | — |
@@ -19,19 +19,21 @@ Deviations and dependency decisions: [docs/DECISIONS.md](docs/DECISIONS.md).
 | M9 | Testing, evaluation and security hardening | `not_started` | — | — | — | — |
 | M10 | Demo preparation and documentation | `not_started` | — | — | — | — |
 
-## Current Milestone: M1 — Database, Backend and Application Foundation (Verified)
+## Current Milestone: M2 — Endpoint Collector and Detection Engine (Verified)
 
-**Objective:** Persistent SQLite WAL database, numbered SQL migrations, core utilities, tamper-evident hash-chained audit log, loopback/token/Origin/rate-limit security, SSE replay hub, settings secret masking, and seeded rules (`R1`–`R8`) and synthetic recipients.
+**Objective:** Genuine user-mode endpoint telemetry (`watchdog`, `psutil`, heartbeat), `SandboxFS` boundary enforcement, synthetic sandbox generator, HMAC-authenticated idempotent ingest, FIM baseline scanner, deterministic rules `R1`–`R8`, and safe reversible scenario simulator.
 
-### M1 Tasks & Acceptance Criteria
+### M2 Tasks & Acceptance Criteria
 
-- [x] SQLite schema (`001_init.sql`) with FK dependency ordering, `WAL`, `foreign_keys = ON`, and `audit_logs` immutability triggers
-- [x] Idempotent migration runner (`migrate.py`), transaction context (`session.py`), and repositories
-- [x] Core utilities (`ids.py`, `time.py`, `hashing.py`, `entropy.py`, `sanitize.py`, `errors.py`, `audit.py`, `sse.py`)
-- [x] `X-CS-Token`, `Host`/`Origin` guards, 30/min mutating rate limiter, secret masking, and `health`/`settings`/`rules`/`audit`/`stream` routers
-- [x] Idempotent seeding of detection rules `R1`–`R8`, 5 synthetic recipients, and non-secret `app_settings`
-- [x] Full verification (`18` pytest + `2` vitest + `ruff` + `tsc` + `pip check` + live `run.py` check) recorded in [M1_VERIFICATION.md](docs/milestones/M1_VERIFICATION.md)
-- [x] Commit `M1: Database, backend and application foundation` and tag `m1-verified`
+- [x] `SandboxFS` boundary validation, Windows reparse-point checks, `GetFinalPathNameByHandleW` handle check, and 30 adversarial/junction/static tests
+- [x] Deterministic synthetic generator (`lab/make_sandbox.py`, 30 files across `.txt`, `.csv`, `.json`, `.docx`, `.xlsx`, `.pdf`, `.canary_*`)
+- [x] Separate collector process (`collector/main.py`, `watcher.py`, `process_poll.py`, `heartbeat.py`, `sender.py`) with bounded spool & sequence persistence
+- [x] HMAC-SHA256 `POST /api/v1/ingest/batch` (empty `401` on bad sig, schema validation, sanitization, replay idempotency) & endpoint/scope APIs
+- [x] FIM baseline scanner (`baseline.py`) with graceful locked-file skipping
+- [x] Deterministic detection rules `R1`–`R8` + 1s background heartbeat watchdog (`R7`)
+- [x] Safe reversible simulator (`lab/simulate.py`, `S01`–`S10`, `--undo`)
+- [x] Live collector subprocess E2E + scenario measurements recorded in [M2_VERIFICATION.md](docs/milestones/M2_VERIFICATION.md)
+- [x] Commit `M2: Endpoint collector and detection engine` and tag `m2-verified`
 
 ## Risks, Open Questions & Scope Priority
 

@@ -5,9 +5,11 @@ Set-Location $RepoRoot
 
 $VenvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
 $MakeSandbox = Join-Path $RepoRoot "lab\make_sandbox.py"
-if (-not (Test-Path $MakeSandbox)) {
-    Write-Output "demo-prep.ps1 requires M2 (lab/make_sandbox.py is not implemented in M0)."
-    exit 0
+if (-not (Test-Path $VenvPython)) {
+    throw "Virtual environment not initialized. Run ./scripts/setup.ps1 first."
 }
 
-& $VenvPython $MakeSandbox --seed 42
+& $VenvPython -m lab.make_sandbox --seed 42 --init-sentinel
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+Write-Output "Demo sandbox prepared cleanly."

@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 import os
 import secrets
+import subprocess
+import sys
 
 import uvicorn
 from backend.app.db.migrate import initialize_database
@@ -23,12 +25,17 @@ def ensure_local_boundaries(settings: Settings) -> None:
 
 
 def main() -> int:
-    """Start the CyberSentinel local FastAPI server (and collector from M2 onward)."""
+    """Start the CyberSentinel local FastAPI server and separate collector process."""
     parser = argparse.ArgumentParser(description="CyberSentinel local supervisor")
     parser.add_argument(
         "--check-only",
         action="store_true",
         help="Validate settings, database migrations, and local directories without starting HTTP.",
+    )
+    parser.add_argument(
+        "--no-collector",
+        action="store_true",
+        help="Start only the FastAPI server without launching the separate collector process.",
     )
     args = parser.parse_args()
 
@@ -45,12 +52,27 @@ def main() -> int:
         return 0
 
     os.environ.setdefault("CS_BIND_HOST", settings.cs_bind_host)
-    uvicorn.run(
-        "backend.app.main:app",
-        host=settings.cs_bind_host,
-        port=settings.cs_port,
-        log_level="info",
-    )
+
+    collector_proc: subprocess.Popen[bytes] | None = None
+    if not args.no_collector and settings.cs_sandbox_root.is_dir():
+        collector_proc = subprocess.Popen(
+            [sys.executable, "-m", "collector.main"],
+        )
+
+    try:
+        uvicorn.run(
+            "backend.app.main:app",
+            host=settings.cs_bind_host,
+            port=settings.cs_port,
+            log_level="info",
+        )
+    finally:
+        if collector_proc is not None and collector_proc.poll() is None:
+            collector_proc.terminate()
+            try:
+                collector_proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                collector_proc.kill()
     return 0
 
 

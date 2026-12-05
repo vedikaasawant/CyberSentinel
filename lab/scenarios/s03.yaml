@@ -1,0 +1,5 @@
+id: S03
+name: In-place entropy increase without rename
+expected_rules: [R3]
+excluded_rules: [R2]
+reversible: true

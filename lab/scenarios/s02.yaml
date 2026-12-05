@@ -1,0 +1,5 @@
+id: S02
+name: Mass rename only
+expected_rules: [R2]
+excluded_rules: [R3]
+reversible: true

@@ -1,0 +1,5 @@
+id: S08
+name: Benign bulk text formatter edit
+expected_rules: []
+max_severity_allowed: low
+reversible: true

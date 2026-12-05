@@ -1,0 +1,5 @@
+id: S09
+name: Benign copy of 30 new files
+expected_rules: []
+max_severity_allowed: low
+reversible: true

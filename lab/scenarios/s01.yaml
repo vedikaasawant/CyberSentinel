@@ -1,0 +1,5 @@
+id: S01
+name: Reversible bulk byte transformation and rename
+expected_rules: [R1, R2, R3]
+max_severity_expected: high
+reversible: true

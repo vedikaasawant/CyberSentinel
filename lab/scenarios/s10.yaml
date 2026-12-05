@@ -1,0 +1,5 @@
+id: S10
+name: Scheduled backup and read-only drill
+expected_rules: []
+max_severity_allowed: low
+reversible: true

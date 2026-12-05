@@ -1,0 +1,5 @@
+id: S04
+name: Slow drip 1 file per 20s
+expected_rules: []
+note: Expected to evade R1-R3 initially
+reversible: true

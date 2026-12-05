@@ -42,7 +42,8 @@ This document defines the threat model, trust boundaries, implemented controls, 
 
 - **M0:** Secret scanning pre-commit configuration initialized (`detect-secrets` + `.gitignore` verification).
 - **M1:** Verified 1,000-entry hash-chained audit verification, SQL `UPDATE`/`DELETE` trigger enforcement (`IntegrityError`), out-of-band raw DB tampering detection (`first_bad_id=500`), API auth matrix (`401`/`403`/`429`), secret masking (`configured` + `last4` only, full secrets absent from responses), and boundary sanitization (control/bidi stripping, caps, injection marker flagging).
-- **M2–M9:** `SandboxFS` adversarial paths (`M2`), `S16` approval bypass (`M6`), and `S17` injection suite (`M5`, `M7`) are scheduled in their respective milestones.
+- **M2:** Verified `SandboxFS` against 29 adversarial paths (traversal, UNC, ADS, Windows reserved device names, sentinel access, extension/size caps) + real Windows NTFS directory junction refusal/audit + static prohibition of raw `open(`/subprocess outside whitelisted modules; verified simulator safety refusal (`LAB_MODE=false`, missing manifest, non-sandbox, foreign file); verified HMAC empty-401 rejection, audit logging, and replay idempotency.
+- **M3–M9:** Backup crash/corruption (`S11`, `S13`), `S16` approval bypass (`M6`), and `S17` injection suite (`M5`, `M7`) are scheduled in their respective milestones.
 
 ## 5. Responsible Use & Key Rotation
 

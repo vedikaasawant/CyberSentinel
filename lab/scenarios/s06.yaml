@@ -1,0 +1,4 @@
+id: S06
+name: Recovery inhibition marker plus file activity
+expected_rules: [R5, R1, R2]
+reversible: true

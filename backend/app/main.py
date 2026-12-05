@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -7,14 +8,23 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.app.api.routers import audit, health, stream
-from backend.app.api.routers import settings as settings_router
+from backend.app.api.routers import (
+    audit,
+    endpoints,
+    health,
+    stream,
+)
+from backend.app.api.routers import (
+    settings as settings_router,
+)
 from backend.app.core.errors import error_response, register_exception_handlers
 from backend.app.core.ids import new_ulid
 from backend.app.core.sse import SSEHub
 from backend.app.db.migrate import initialize_database
 from backend.app.db.session import create_db_engine, create_session_factory
 from backend.app.deps import AppState, load_or_create_api_token
+from backend.app.detect.engine import check_all_heartbeat_gaps
+from backend.app.ingest.router import router as ingest_router
 from backend.app.settings import Settings, get_settings
 
 ALLOWED_HOST_PREFIXES = ("127.0.0.1", "localhost", "[::1]", "testserver")
@@ -36,10 +46,40 @@ def _build_app_state(cfg: Settings, *, api_token_override: str | None = None) ->
     )
 
 
+async def _heartbeat_watchdog_loop(state: AppState, stop_event: asyncio.Event) -> None:
+    """Poll every 1 s for stale endpoint heartbeats and emit R7 detections."""
+    while not stop_event.is_set():
+        try:
+            with state.session_factory() as session:
+                with session.begin():
+                    detections = check_all_heartbeat_gaps(session)
+            for det in detections:
+                state.sse_hub.publish(
+                    "endpoint.heartbeat",
+                    {"endpoint_id": det.endpoint_id, "seq": None, "status": "offline"},
+                )
+                state.sse_hub.publish(
+                    "detection.created",
+                    {
+                        "detection_id": det.id,
+                        "rule_id": det.rule_id,
+                        "severity": det.severity,
+                        "incident_id": None,
+                    },
+                )
+        except Exception:
+            pass
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=1.0)
+        except TimeoutError:
+            continue
+
+
 def create_app(
     settings: Settings | None = None,
     *,
     api_token_override: str | None = None,
+    enable_watchdog: bool = True,
 ) -> FastAPI:
     """Construct the FastAPI application with database, security middleware, and routers."""
     cfg = settings or get_settings()
@@ -49,9 +89,20 @@ def create_app(
     async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
         state = _build_app_state(cfg, api_token_override=api_token_override)
         application.state.cs = state
+        stop_event = asyncio.Event()
+        watchdog_task: asyncio.Task[None] | None = None
+        if enable_watchdog:
+            watchdog_task = asyncio.create_task(_heartbeat_watchdog_loop(state, stop_event))
         try:
             yield
         finally:
+            stop_event.set()
+            if watchdog_task is not None:
+                watchdog_task.cancel()
+                try:
+                    await watchdog_task
+                except asyncio.CancelledError:
+                    pass
             state.engine.dispose()
 
     app = FastAPI(
@@ -87,6 +138,8 @@ def create_app(
     app.include_router(settings_router.router)
     app.include_router(audit.router)
     app.include_router(stream.router)
+    app.include_router(ingest_router)
+    app.include_router(endpoints.router)
 
     dist_dir = cfg.frontend_dist_dir
     assets_dir = dist_dir / "assets"

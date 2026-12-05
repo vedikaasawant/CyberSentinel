@@ -73,6 +73,6 @@ Verdicts: `suspect`, `unverified`, `likely_clean`, `verified_structural`. Weight
 
 All architecture choices, package pins, and deviations from `docs/BLUEPRINT.md` are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 
-## 7. Current Status (M1)
+## 7. Current Status (M2)
 
-As of Milestone M1, the SQLite WAL schema (`001_init.sql`, 31 tables), idempotent migration/seed runner, repositories, core utilities (`ids`, `time`, `hashing`, `entropy`, `sanitize`, `errors`, `audit`, `sse`), loopback/token/Origin security dependencies, and M1 API routers (`/api/v1/health`, `/api/v1/settings`, `/api/v1/rules`, `/api/v1/audit`, `/api/v1/audit/verify`, `/api/v1/stream`) are implemented and verified. Telemetry/detection (`M2`), backup/restore (`M3`), incidents (`M4`), and AI agent (`M5`) remain scheduled in subsequent milestones.
+As of Milestone M2, the SQLite WAL foundation (`M1`), `SandboxFS` with Windows reparse-point & handle checks, synthetic document generator (`lab/make_sandbox.py`), separate endpoint collector (`collector/main.py` using `watchdog` + `psutil` + HMAC-signed batched spooling), `POST /api/v1/ingest/batch`, FIM baseline scanner, deterministic rules `R1`–`R8` with 1s heartbeat gap watchdog, and safe reversible simulator (`lab/simulate.py`) are implemented and verified. Backup/restore (`M3`), incident management (`M4`), and AI agent (`M5`) remain scheduled in subsequent milestones.
