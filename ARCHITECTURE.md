@@ -73,6 +73,6 @@ Verdicts: `suspect`, `unverified`, `likely_clean`, `verified_structural`. Weight
 
 All architecture choices, package pins, and deviations from `docs/BLUEPRINT.md` are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 
-## 7. Current Status (M8)
+## 7. Current Status (M10 — Complete)
 
-As of Milestone M8, all core backend subsystems (`M1` SQLite WAL foundation, `M2` `SandboxFS` & separate endpoint collector, `M3` content-addressed backup/verification/restore engine, `M4` incident correlation & deterministic baseline, `M5` bounded Gemini/Pydantic AI investigator, `M6` human-gated approval workflow & verified recovery, `M7` Awareness Poster Studio with safety filtering, approval gating, SVG/HTML export & simulated local inbox) and the complete React 19 + Tailwind 4 + Recharts + TanStack Query frontend (`M8`: 10 views served directly by FastAPI via `frontend/dist/` with URL `#token=` bootstrap and authenticated SSE live synchronization) are implemented and verified. Final M9 end-to-end hardening/regression tests and M10 demo/presentation scripts follow next.
+As of Milestone M10, the full CyberSentinel platform (`M0`–`M10`) is implemented, verified, and packaged for Windows presentation (`start_demo.ps1`, `stop_demo.ps1`, `DEMO_GUIDE.md`, `VIVA_GUIDE.md`). All four pillars (*Detect, Investigate, Educate, Recover*) connect end-to-end across the user-mode collector, SQLite WAL backend, bounded Gemini + deterministic investigator, SHA-256 backup/recovery engine with `SandboxFS` & approval gates, Awareness Studio, and React 19 UI served directly from `frontend/dist/`.

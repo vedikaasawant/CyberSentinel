@@ -56,8 +56,8 @@ Do not change the selected technology stack or architecture without a genuine te
 
 ## Current Milestone & Status
 
-- **Current Milestone:** M10 — Demo preparation and documentation (`in_progress`)
-- **Last Verified Milestone:** M9 — Testing, evaluation and security hardening (`verified`, tag `m9-verified`)
+- **Current Milestone:** All milestones (`M0`–`M10`) completed (`verified`)
+- **Last Verified Milestone:** M10 — Demo preparation and documentation (`verified`, tag `m10-verified`)
 
 ## Forbidden Actions
 

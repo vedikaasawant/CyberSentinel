@@ -16,19 +16,19 @@ Deviations and dependency decisions: [docs/DECISIONS.md](docs/DECISIONS.md).
 | M6 | Approval workflow and secure action execution | `verified` | 2026-12-05 | `bd85d5d` | `m6-verified` | [M6_VERIFICATION.md](docs/milestones/M6_VERIFICATION.md) |
 | M7 | Awareness poster studio | `verified` | 2026-12-06 | `639bb3c` | `m7-verified` | [M7_VERIFICATION.md](docs/milestones/M7_VERIFICATION.md) |
 | M8 | Complete frontend and real-time integration | `verified` | 2026-12-06 | `129af19` | `m8-verified` | [M8_VERIFICATION.md](docs/milestones/M8_VERIFICATION.md) |
-| M9 | Testing, evaluation and security hardening | `verified` | 2026-12-06 | committed on `main` | `m9-verified` | [M9_VERIFICATION.md](docs/milestones/M9_VERIFICATION.md) |
-| M10 | Demo preparation and documentation | `in_progress` | — | — | — | — |
+| M9 | Testing, evaluation and security hardening | `verified` | 2026-12-06 | `0ad38f2` | `m9-verified` | [M9_VERIFICATION.md](docs/milestones/M9_VERIFICATION.md) |
+| M10 | Demo preparation and documentation | `verified` | 2026-12-06 | committed on `main` | `m10-verified` | [M10_VERIFICATION.md](docs/milestones/M10_VERIFICATION.md) |
 
-## Current Milestone: M9 — Testing, Evaluation and Security Hardening (Verified)
+## Current Milestone: M10 — Demo Preparation and Documentation (Verified — Complete)
 
-**Objective:** Verify all M8 frontend/overview/report/lab endpoints, essential failure & security controls (unauthorized tokens/Origins, tampered `plan_hash`, rejected/duplicate approvals, `LAB_MODE` gate, tainted S17 telemetry), and full 4-pillar workflow end-to-end across both offline regression tests and a live Gemini showcase.
+**Objective:** Deliver one-command Windows presentation launch/shutdown automation (`start_demo.ps1`, `stop_demo.ps1`), crisp presenter walkthrough ([DEMO_GUIDE.md](DEMO_GUIDE.md)), technical defense reference ([VIVA_GUIDE.md](VIVA_GUIDE.md)), updated [README.md](README.md), and complete milestone sign-off across `M0`–`M10`.
 
-### M9 Tasks & Acceptance Criteria
+### M10 Tasks & Acceptance Criteria
 
-- [x] M9 integration & hardening tests (`backend/tests/integration/test_m9_api_and_workflow.py`)
-- [x] Full `scripts/test.ps1` regression (`ruff`, `85` offline pytest tests, `tsc`, `vitest`) + `pip check` + `vite build`
-- [x] Final live Gemini 4-pillar end-to-end verification recorded in [M9_VERIFICATION.md](docs/milestones/M9_VERIFICATION.md)
-- [x] Commit `M9: Testing, evaluation and security hardening` and tag `m9-verified`
+- [x] Windows demo supervisor & cleanup scripts (`start_demo.ps1`, `stop_demo.ps1`) verified with tracked PID isolation and `#token=` auth
+- [x] Presentation & viva documentation (`DEMO_GUIDE.md`, `VIVA_GUIDE.md`, `README.md`, `ARCHITECTURE.md`, `AGENTS.md`)
+- [x] Final regression & startup checks recorded in [M10_VERIFICATION.md](docs/milestones/M10_VERIFICATION.md)
+- [x] Commit `M10: Demo preparation and documentation` and tag `m10-verified`
 
 ## Risks, Open Questions & Scope Priority
 

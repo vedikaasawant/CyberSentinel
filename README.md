@@ -1,78 +1,63 @@
 # CyberSentinel — Agentic Cyber Resilience Platform
 
-CyberSentinel is a local-first, single-endpoint educational cyber resilience platform that connects user-mode endpoint monitoring, an autonomous bounded AI investigator, verifiable snapshot backup/recovery, and incident-bound cybersecurity awareness posters through one correlated incident record.
+**Tagline:** *Detect. Investigate. Educate. Recover.*
 
-> **Safety Notice:** CyberSentinel is built exclusively for authorized local machines using **synthetic data only** inside an isolated sandbox directory (`C:/CyberSentinelLab/sandbox`). Its threat simulator performs benign, reversible byte transformations confined to that synthetic sandbox.
+CyberSentinel is a local-first, single-endpoint educational cyber resilience platform unifying user-mode endpoint monitoring, an autonomous bounded Gemini AI investigator, SHA-256 content-addressed backup & recovery with human approval gates, and incident-driven cybersecurity awareness posters through one correlated workflow.
+
+> **Safety Notice:** CyberSentinel runs exclusively on authorized local machines against synthetic demonstration data inside `C:/CyberSentinelLab/sandbox` (`SandboxFS`-enforced). Its lab simulator (`LAB_MODE=true`) performs benign, reversible byte transformations confined strictly to that synthetic sandbox.
+
+---
+
+## Core Capabilities (4 Pillars)
+
+1. **Detect (Endpoint Telemetry & Rules Engine):** Separate user-mode `watchdog` + `psutil` + heartbeat collector sending HMAC-SHA256 signed sequence-numbered telemetry batches to FastAPI, evaluated by deterministic rules `R1`–`R8` with open-incident deduplication.
+2. **Investigate (Bounded Gemini AI + Deterministic Baseline Fallback):** Pydantic AI investigator (`gemini-2.5-flash` / configurable model) with 20 strictly typed tool contracts (`T01`–`T20`), `PRAGMA query_only = ON` SQL reads, step/time/token circuit breakers, `S17` prompt-injection containment, and automatic deterministic baseline fallback.
+3. **Recover (Content-Addressed Backups & Approval-Gated Restoration):** Write-once SHA-256 blob repository, 7-signal clean-point scoring (`T, L, S, E, X, H, D`), canonical `plan_hash` human approval gate, pre-restore quarantine preservation (`./data/quarantine/`), and post-restore per-file SHA-256 verification.
+4. **Educate (Awareness Studio):** Incident-grounded security awareness poster generator (Gemini AI + deterministic fallback), strict safety filter rejecting URLs/paths/emails/secrets, human publish approval, SVG & print-ready HTML/PDF export, and simulated local staff inbox tracking.
+
+---
 
 ## What CyberSentinel Is — and Is Not
 
-| Capability | Status |
+| Capability | Status & Honest Boundary |
 | --- | --- |
-| File, process, and heartbeat telemetry (this laptop) | Implemented (M2+): user-mode polling and file events; polling can miss very short-lived processes; file events do not name the writing process |
-| Writing-process attribution | Heuristic only (time correlation and per-process open-file checks); stated explicitly in reports |
-| Rule-based detection, severity, incidents, evidence | Deterministic rules (`R1`–`R8`) with severity floors and deduplication |
-| Backup, hash manifests, tiered verification, selective restore | Content-addressed object store with pre-restore preservation on synthetic data |
-| Clean-point scoring | Deterministic 7-signal evidence ladder (`T, L, S, E, X, H, D`); cannot prove absence of semantic tampering |
-| Ransomware-like activity & T1490 simulation | Benign, reversible, sandbox-confined emulator and marker command line |
-| Backup repository protection | **Not immutable and not ransomware-proof.** Locally writable directory; append-only by convention and tamper-evident by hash chaining |
-| Collector tamper resistance | Not provided; a privileged attacker can stop it, and CyberSentinel detects the resulting heartbeat silence |
-| Kernel-level sensor, ML detection, fleet management | Not provided (out of scope for a single-endpoint educational build) |
+| File, process, and heartbeat telemetry | Implemented: user-mode polling (1s) and `watchdog` file events; polling can miss brief processes |
+| Writing-process attribution | **Heuristic temporal correlation only** (`no kernel minifilter PID attribution`), stated explicitly in UI and reports |
+| Backup repository & audit log | **Tamper-evident by SHA-256 chaining** (write-once by convention), **not OS-immutable or ransomware-proof** |
+| Collector tamper protection | Privileged attackers can stop the collector; CyberSentinel detects heartbeat silence via `R7` |
+| Staff distribution | Local simulated classroom/lab recipients (`distribution_mode: local_simulated`), no external email server |
 
-## Architecture Overview
+---
 
-```
-Collector Process (watchdog, psutil, heartbeat)
-   │  signed HMAC batches + sequence numbers
-   ▼
-FastAPI + Workers Process (127.0.0.1:8787)
-   ├── Ingest ─▶ SQLite (WAL) ─▶ Deterministic Detector (R1–R8) ─▶ Incident Manager
-   ├── Agent Job Queue ─▶ Bounded Investigator Agent (20 typed tools + Policy Engine)
-   ├── Backup & Restore Engine (content-addressed store + SandboxFS + Approval Gate)
-   ├── Awareness Studio (incident-fact posters + safety scanner + inbox tracking)
-   └── Hash-Chained Audit Log + REST / SSE ─▶ React + TypeScript Console
-```
+## Quick Start (Windows Presentation Mode)
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the complete architecture, state machines, tool registry, and schema design, and [docs/BLUEPRINT.md](docs/BLUEPRINT.md) for the full specification.
-
-## Quick Start (Windows)
-
-1. Ensure Python 3.12+, Node.js LTS, and Git are installed.
-2. Clone or open this repository in a short path (do not place `CS_SANDBOX_ROOT` inside OneDrive or `Documents`).
-3. Copy `.env.example` to `.env` and add your Gemini API key (`GEMINI_API_KEY`) to `.env` only (never commit `.env`).
-4. Initialize environments and database:
+1. Ensure Python 3.12+, Node.js LTS, and Git are installed, and `.env` is configured from `.env.example` with `GEMINI_API_KEY` and `LAB_MODE=true`.
+2. Initial one-time setup (if not already initialized):
    ```powershell
-   ./scripts/setup.ps1
+   .\scripts\setup.ps1
+   .\scripts\demo-prep.ps1
    ```
-5. Prepare synthetic sandbox data (available from M2+):
+3. **Launch full platform and open web UI cleanly:**
    ```powershell
-   ./scripts/demo-prep.ps1
+   .\start_demo.ps1
    ```
-6. Start the platform:
+   (Follow [DEMO_GUIDE.md](DEMO_GUIDE.md) for the 5–7 minute 4-pillar walkthrough, and [VIVA_GUIDE.md](VIVA_GUIDE.md) for defense Q&A.)
+4. **Stop demo cleanly or reset sandbox:**
    ```powershell
-   python run.py
+   .\stop_demo.ps1
+   .\scripts\reset-lab.ps1
    ```
-   Open `http://127.0.0.1:8787`.
 
-## Testing & Evaluation
+---
 
-- Run linting, backend tests, and frontend tests:
+## Verification & Documentation
+
+- Run all checks (Ruff lint/format, Pytest offline suite, TypeScript typecheck, Vitest):
   ```powershell
-  ./scripts/test.ps1
+  .\scripts\test.ps1
   ```
-- Run the reproducible scenario evaluation harness (available from M9):
-  ```powershell
-  python eval/run_scenarios.py --mode baseline
-  python eval/run_scenarios.py --mode agent
-  ```
-  Evaluation outputs are written to `eval/results/<date>/`.
-
-## Known Limitations & Documentation
-
-- Security model, trust boundaries, and residual risks: [SECURITY.md](SECURITY.md)
-- Milestone tracker and scope cuts: [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
-- Architecture & blueprint deviation log: [docs/DECISIONS.md](docs/DECISIONS.md)
-- Full approved blueprint: [docs/BLUEPRINT.md](docs/BLUEPRINT.md)
-
-## License & Credits
-
-Academic / educational capstone project — CyberSentinel. Built with FastAPI, Pydantic AI, SQLite, React, Vite, Tailwind CSS, and Vitest.
+- Architecture & state machines: [ARCHITECTURE.md](ARCHITECTURE.md)
+- Security model & test evidence: [SECURITY.md](SECURITY.md)
+- Milestone tracker (`M0`–`M10`): [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
+- Architectural decisions: [docs/DECISIONS.md](docs/DECISIONS.md)
+- Approved technical blueprint: [docs/BLUEPRINT.md](docs/BLUEPRINT.md)
