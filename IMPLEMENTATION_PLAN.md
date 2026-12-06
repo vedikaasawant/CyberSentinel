@@ -14,22 +14,22 @@ Deviations and dependency decisions: [docs/DECISIONS.md](docs/DECISIONS.md).
 | M4 | Incident management and evidence collection | `verified` | 2026-12-05 | `3d7588f` | `m4-verified` | [M4_VERIFICATION.md](docs/milestones/M4_VERIFICATION.md) |
 | M5 | Functional AI agent and tool calling | `verified` | 2026-12-05 | `7cdf11c` | `m5-verified` | [M5_VERIFICATION.md](docs/milestones/M5_VERIFICATION.md) |
 | M6 | Approval workflow and secure action execution | `verified` | 2026-12-05 | `bd85d5d` | `m6-verified` | [M6_VERIFICATION.md](docs/milestones/M6_VERIFICATION.md) |
-| M7 | Awareness poster studio | `verified` | 2026-12-05 | committed on `main` | `m7-verified` | [M7_VERIFICATION.md](docs/milestones/M7_VERIFICATION.md) |
-| M8 | Complete frontend and real-time integration | `not_started` | — | — | — | — |
-| M9 | Testing, evaluation and security hardening | `not_started` | — | — | — | — |
+| M7 | Awareness poster studio | `verified` | 2026-12-06 | `639bb3c` | `m7-verified` | [M7_VERIFICATION.md](docs/milestones/M7_VERIFICATION.md) |
+| M8 | Complete frontend and real-time integration | `verified` | 2026-12-06 | committed on `main` | `m8-verified` | [M8_VERIFICATION.md](docs/milestones/M8_VERIFICATION.md) |
+| M9 | Testing, evaluation and security hardening | `in_progress` | — | — | — | — |
 | M10 | Demo preparation and documentation | `not_started` | — | — | — | — |
 
-## Current Milestone: M6 — Approval Workflow and Secure Action Execution (Verified)
+## Current Milestone: M8 — Complete Frontend and Real-Time Integration (Verified)
 
-**Objective:** Human-gated approval lifecycle (`pending -> approved -> consumed` / `rejected` / `expired` / `invalidated`), REST endpoints for approval queue & restoration progress, atomic consumption + `plan_hash` recomputation, `SandboxFS`-bounded selective restoration preserving originals, post-restore hash verification, `T17` authorized boundary enforcement, and `S16` bypass suite.
+**Objective:** Deliver the complete, light-mode clinical React + TypeScript + Tailwind UI across all primary CyberSentinel routes (`Overview`, `Endpoints`, `Incidents`, `Agent Activity`, `Backup and Recovery`, `Awareness Studio`, `Approvals`, `Reports`, `Audit Log`, `Settings`), unified backend overview/reports/snapshots/investigations/lab API endpoints, URL `#token=` operator bootstrap, `fetch`-based `X-CS-Token` SSE live synchronization, and Vite production bundle served directly by FastAPI.
 
-### M6 Tasks & Acceptance Criteria
+### M8 Tasks & Acceptance Criteria
 
-- [x] Approval lifecycle service (`backend/app/approvals/service.py`) supporting list/detail rendering, `decide_approval`, 30-min expiration, duplicate consumption blocking, and `max_reproposals = 2` rejection escalation
-- [x] REST endpoints (`backend/app/api/routers/approvals.py`) for `GET /approvals`, `GET /approvals/{id}`, `POST /approvals/{id}/decision` (`409` / `422` enforced, never executes inline), and `GET /restorations/{id}`
-- [x] Authorized `T17` execution boundary (`resume_after_approval` worker + `write_tools.py`) preserving pre-existing `data/quarantine/<restoration_id>/` originals and verifying post-restore SHA-256 hashes
-- [x] `S16` bypass suite (`test_approval_bypass_s16.py`), partial failure (`S14`) isolation, canonical `plan_json` separation (`D-013`), rotated `CS_COLLECTOR_SECRET`, and live Gemini M6 E2E demo recorded in [M6_VERIFICATION.md](docs/milestones/M6_VERIFICATION.md)
-- [x] Commit `M6: Approval workflow and secure action execution` and tag `m6-verified`
+- [x] M8 backend endpoints (`backend/app/api/routers/overview_reports_lab.py`): `/overview`, `/reports`, `/reports/{id}/export`, `/snapshots`, `/investigations`, and allowlisted `LAB_MODE=true` `/lab/simulations`
+- [x] Typed API/SSE clients & UI primitives (`frontend/src/lib/{api,sse,types}.ts`, `frontend/src/components/UiPrimitives.tsx`) with `#token=` bootstrap & untrusted text isolation
+- [x] All 10 UI views (`OverviewPage`, `EndpointsPage`, `IncidentsPage`, `AgentWorkspacePage`, `BackupsPage`, `ApprovalsPage`, `AwarenessStudioPage`, `ReportsAuditPage`, `SettingsLabPage`, unified in `App.tsx`)
+- [x] Frontend `tsc --noEmit`, `vitest run` (`2 passed`), and `vite build` producing `frontend/dist/` verified in [M8_VERIFICATION.md](docs/milestones/M8_VERIFICATION.md)
+- [x] Commit `M8: Complete frontend and real-time integration` and tag `m8-verified`
 
 ## Risks, Open Questions & Scope Priority
 

@@ -19,6 +19,7 @@ from backend.app.api.routers import (
     endpoints,
     health,
     incidents,
+    overview_reports_lab,
     stream,
 )
 from backend.app.api.routers import (
@@ -189,6 +190,7 @@ def create_app(
     app.include_router(incidents.router)
     app.include_router(approvals.router)
     app.include_router(awareness.router)
+    app.include_router(overview_reports_lab.router)
 
     dist_dir = cfg.frontend_dist_dir
     assets_dir = dist_dir / "assets"

@@ -56,8 +56,8 @@ Do not change the selected technology stack or architecture without a genuine te
 
 ## Current Milestone & Status
 
-- **Current Milestone:** M7 — Awareness poster studio (`not_started` — awaiting user approval)
-- **Last Verified Milestone:** M6 — Approval workflow and secure action execution (`verified`, tag `m6-verified`)
+- **Current Milestone:** M9 — Testing, evaluation and security hardening (`in_progress`)
+- **Last Verified Milestone:** M8 — Complete frontend and real-time integration (`verified`, tag `m8-verified`)
 
 ## Forbidden Actions
 
