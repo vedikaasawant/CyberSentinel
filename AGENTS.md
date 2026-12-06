@@ -56,8 +56,8 @@ Do not change the selected technology stack or architecture without a genuine te
 
 ## Current Milestone & Status
 
-- **Current Milestone:** M9 — Testing, evaluation and security hardening (`in_progress`)
-- **Last Verified Milestone:** M8 — Complete frontend and real-time integration (`verified`, tag `m8-verified`)
+- **Current Milestone:** M10 — Demo preparation and documentation (`in_progress`)
+- **Last Verified Milestone:** M9 — Testing, evaluation and security hardening (`verified`, tag `m9-verified`)
 
 ## Forbidden Actions
 

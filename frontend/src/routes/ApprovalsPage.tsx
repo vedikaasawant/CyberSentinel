@@ -136,7 +136,9 @@ export function ApprovalsPage() {
     queryFn: () => apiFetch<ApprovalDetailPayload>(`/api/v1/approvals/${selectedId}`),
     enabled: Boolean(selectedId),
     refetchInterval: (q) => {
-      const rest = q.state.data?.restoration;
+      const data = q.state.data;
+      if (data?.approval.status === "approved") return 1500;
+      const rest = data?.restoration;
       if (rest && (rest.status === "queued" || rest.status === "running")) {
         return 1500;
       }
