@@ -7,7 +7,12 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import Field, SecretStr, ValidationInfo, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    InitSettingsSource,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_TOML_PATH = PROJECT_ROOT / "config" / "default.toml"
@@ -38,6 +43,24 @@ class Settings(BaseSettings):
     cs_cloud_mode: bool = Field(default=False)
     cs_public_origin: str | None = Field(default=None)
     cs_api_token: SecretStr | None = Field(default=None)
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return (
+            init_settings,
+            env_settings,
+            dotenv_settings,
+            InitSettingsSource(settings_cls, _toml_flat_defaults()),
+            file_secret_settings,
+        )
+
     cs_data_dir: Path = Field(default=PROJECT_ROOT / "data")
     cs_sandbox_root: Path = Field(default=Path("C:/CyberSentinelLab/sandbox"))
     cs_bind_host: str = Field(default="127.0.0.1")
@@ -108,17 +131,15 @@ class Settings(BaseSettings):
         return bool(val) and val != "your-gemini-api-key-here"
 
 
-@lru_cache(maxsize=1)
-def get_settings() -> Settings:
-    """Return cached application settings combining TOML defaults and env vars."""
+def _toml_flat_defaults() -> dict[str, Any]:
+    """Flatten config/default.toml into Settings field names as low-priority defaults."""
     toml_data = load_toml_defaults()
     app_cfg = toml_data.get("app", {})
     srv_cfg = toml_data.get("server", {})
     col_cfg = toml_data.get("collector", {})
     bkp_cfg = toml_data.get("backup", {})
     agt_cfg = toml_data.get("agent", {})
-
-    defaults: dict[str, Any] = {
+    return {
         "app_name": app_cfg.get("name", "CyberSentinel"),
         "app_version": app_cfg.get("version", "0.1.0"),
         "cs_env": app_cfg.get("env", "dev"),
@@ -126,7 +147,7 @@ def get_settings() -> Settings:
         "cs_sandbox_root": app_cfg.get("sandbox_root", "C:/CyberSentinelLab/sandbox"),
         "lab_mode": app_cfg.get("lab_mode", False),
         "cs_bind_host": srv_cfg.get("bind_host", "127.0.0.1"),
-        "cs_port": int(os.environ["PORT"]) if os.environ.get("PORT") else srv_cfg.get("port", 8787),
+        "cs_port": srv_cfg.get("port", 8787),
         "heartbeat_interval_s": col_cfg.get("heartbeat_interval_s", 5),
         "backup_interval_s": bkp_cfg.get("backup_interval_s", 600),
         "verify_interval_s": bkp_cfg.get("verify_interval_s", 300),
@@ -143,6 +164,14 @@ def get_settings() -> Settings:
         "circuit_failure_threshold": agt_cfg.get("circuit_failure_threshold", 3),
         "circuit_open_seconds": agt_cfg.get("circuit_open_seconds", 300),
     }
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached application settings (env/.env override config/default.toml cleanly)."""
+    overrides: dict[str, Any] = {}
+    if os.environ.get("PORT") and not os.environ.get("CS_PORT"):
+        overrides["cs_port"] = int(os.environ["PORT"])
     if not os.environ.get("CS_PUBLIC_ORIGIN") and os.environ.get("RAILWAY_PUBLIC_DOMAIN"):
-        defaults["cs_public_origin"] = f"https://{os.environ['RAILWAY_PUBLIC_DOMAIN'].strip()}"
-    return Settings(**defaults)
+        overrides["cs_public_origin"] = f"https://{os.environ['RAILWAY_PUBLIC_DOMAIN'].strip()}"
+    return Settings(**overrides)
