@@ -6,6 +6,11 @@ export function formatUtc(ts: string | null | undefined): string {
   return ts.replace("T", " ").replace(/\.\d+Z$/, " UTC").replace(/Z$/, " UTC");
 }
 
+export function shortHex(value: string | null | undefined, length = 14): string {
+  if (typeof value !== "string" || value.length === 0) return "—";
+  return value.length > length ? `${value.slice(0, length)}...` : value;
+}
+
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined) return "—";
   if (bytes < 1024) return `${bytes} B`;

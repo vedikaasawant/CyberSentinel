@@ -12,6 +12,7 @@ import {
   StatusBadge,
   UntrustedText,
   formatUtc,
+  shortHex,
 } from "../components/UiPrimitives";
 
 export function IncidentsPage({
@@ -342,7 +343,7 @@ export function IncidentsPage({
                 <div className="text-[var(--cs-text-muted)]">Recommendation Plan</div>
                 <div className="font-mono-tabular">
                   {detailQ.data.recommendation_summary
-                    ? `${detailQ.data.recommendation_summary.overall_confidence} (${detailQ.data.recommendation_summary.plan_hash.slice(0, 10)}...)`
+                    ? `${detailQ.data.recommendation_summary.overall_confidence} (${shortHex(detailQ.data.recommendation_summary.plan_hash, 10)})`
                     : "None"}
                 </div>
               </div>

@@ -42,13 +42,38 @@ export function OverviewPage({
     return <ErrorNotice message={error instanceof Error ? error.message : "Failed to load overview."} />;
   }
 
-  const sevRows = Object.entries(data.incidents.all_by_severity).map(([name, count]) => ({
+  const endpoints = data.endpoints ?? {
+    total: 0,
+    online: 0,
+    last_heartbeat_age_s: null,
+    primary_status: "inactive",
+  };
+  const incidentsSummary = data.incidents ?? {
+    active_total: 0,
+    critical_high: 0,
+    open_by_severity: {},
+    all_by_severity: {},
+  };
+  const agent = data.agent ?? {
+    analysis_mode: "auto",
+    provider: "gemini",
+    model: "—",
+    configured: false,
+    circuit_state: "closed",
+    tokens_today: 0,
+    budget_today: 0,
+  };
+  const recentIncidents = Array.isArray(data.recent_incidents) ? data.recent_incidents : [];
+  const recentDetections = Array.isArray(data.recent_detections) ? data.recent_detections : [];
+  const recentActivity = Array.isArray(data.recent_activity) ? data.recent_activity : [];
+
+  const sevRows = Object.entries(incidentsSummary.all_by_severity ?? {}).map(([name, count]) => ({
     name: name.toUpperCase(),
     key: name,
-    count,
+    count: Number(count ?? 0),
   }));
   const hasAnyIncidents = sevRows.some((r) => r.count > 0);
-  const lastSnap = data.backup.last_snapshot;
+  const lastSnap = data.backup?.last_snapshot ?? null;
 
   return (
     <div className="space-y-4">
@@ -62,9 +87,9 @@ export function OverviewPage({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <ModeBadge mode={data.agent.analysis_mode} />
+          <ModeBadge mode={agent.analysis_mode} />
           <span className="text-[12px] text-[var(--cs-text-muted)] font-mono-tabular">
-            Model: {data.agent.model || "—"}
+            Model: {agent.model || "—"}
           </span>
         </div>
       </div>
@@ -75,14 +100,14 @@ export function OverviewPage({
           {
             step: "1. Detect",
             desc: "User-mode watchdog & rules R1–R8",
-            state: data.endpoints.online > 0 ? ("ok" as const) : ("idle" as const),
-            meta: `${data.endpoints.online}/${data.endpoints.total} endpoints online`,
+            state: endpoints.online > 0 ? ("ok" as const) : ("idle" as const),
+            meta: `${endpoints.online}/${endpoints.total} endpoints online`,
           },
           {
             step: "2. Investigate",
             desc: "Bounded Pydantic AI + deterministic policy",
-            state: data.agent.configured ? ("active" as const) : ("idle" as const),
-            meta: `${data.agent.tokens_today.toLocaleString()} / ${data.agent.budget_today.toLocaleString()} daily tokens`,
+            state: agent.configured ? ("active" as const) : ("idle" as const),
+            meta: `${(agent.tokens_today ?? 0).toLocaleString()} / ${(agent.budget_today ?? 0).toLocaleString()} daily tokens`,
           },
           {
             step: "3. Educate",
@@ -119,36 +144,36 @@ export function OverviewPage({
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
         <MetricTile
           label="Endpoints"
-          value={`${data.endpoints.online} / ${data.endpoints.total}`}
+          value={`${endpoints.online} / ${endpoints.total}`}
           sub={
-            data.endpoints.last_heartbeat_age_s !== null
-              ? `Last heartbeat ${data.endpoints.last_heartbeat_age_s}s ago`
+            endpoints.last_heartbeat_age_s !== null && endpoints.last_heartbeat_age_s !== undefined
+              ? `Last heartbeat ${endpoints.last_heartbeat_age_s}s ago`
               : "No heartbeat recorded"
           }
-          tone={data.endpoints.online > 0 ? "ok" : "neutral"}
+          tone={endpoints.online > 0 ? "ok" : "neutral"}
         />
         <MetricTile
           label="Active Incidents"
-          value={data.incidents.active_total}
+          value={incidentsSummary.active_total}
           sub="Open triage backlog"
-          tone={data.incidents.active_total > 0 ? "warn" : "ok"}
+          tone={incidentsSummary.active_total > 0 ? "warn" : "ok"}
         />
         <MetricTile
           label="Critical / High"
-          value={data.incidents.critical_high}
+          value={incidentsSummary.critical_high}
           sub="Unresolved severe alerts"
-          tone={data.incidents.critical_high > 0 ? "danger" : "neutral"}
+          tone={incidentsSummary.critical_high > 0 ? "danger" : "neutral"}
         />
         <MetricTile
           label="Pending Approvals"
-          value={data.pending_approvals}
+          value={data.pending_approvals ?? 0}
           sub="Human authorization gate"
-          tone={data.pending_approvals > 0 ? "accent" : "neutral"}
+          tone={(data.pending_approvals ?? 0) > 0 ? "accent" : "neutral"}
         />
         <MetricTile
           label="Latest Backup"
-          value={lastSnap ? lastSnap.integrity_status.replace("_", " ") : "—"}
-          sub={lastSnap ? `${lastSnap.file_count} files covered` : "No snapshots yet"}
+          value={lastSnap ? (lastSnap.integrity_status || "unverified").replace(/_/g, " ") : "—"}
+          sub={lastSnap ? `${lastSnap.file_count ?? 0} files covered` : "No snapshots yet"}
           tone={lastSnap?.integrity_status === "full_ok" ? "ok" : "neutral"}
         />
         <MetricTile
@@ -166,14 +191,14 @@ export function OverviewPage({
             right={
               <button
                 type="button"
-                onClick={() => onNavigate("/incidents")}
+                onClick={() => onNavigate("Incidents")}
                 className="text-[12px] text-[var(--cs-accent)] hover:underline cursor-pointer bg-transparent border-0"
               >
                 View all
               </button>
             }
           >
-            {data.recent_incidents.length === 0 ? (
+            {recentIncidents.length === 0 ? (
               <EmptyNotice message="No incidents detected yet. Connect the endpoint collector or run an authorized lab simulation." />
             ) : (
               <div className="overflow-x-auto">
@@ -188,12 +213,12 @@ export function OverviewPage({
                     </tr>
                   </thead>
                   <tbody>
-                    {data.recent_incidents.map((inc) => (
+                    {recentIncidents.map((inc) => (
                       <tr
                         key={inc.id}
                         onClick={() => {
                           onSelectIncident(inc.id);
-                          onNavigate("/incidents");
+                          onNavigate("Incidents");
                         }}
                         className="border-b border-[var(--cs-border)] last:border-b-0 hover:bg-[#f8fafc] cursor-pointer"
                       >
@@ -243,11 +268,11 @@ export function OverviewPage({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Panel title="Recent Detection Events">
-          {data.recent_detections.length === 0 ? (
+          {recentDetections.length === 0 ? (
             <EmptyNotice message="No deterministic rules have triggered yet." />
           ) : (
             <ul className="divide-y divide-[var(--cs-border)] text-[12px] m-0 p-0 list-none">
-              {data.recent_detections.map((d) => (
+              {recentDetections.map((d) => (
                 <li key={d.id} className="py-2 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <span className="font-mono-tabular font-semibold text-[var(--cs-text)] mr-2">
@@ -268,11 +293,11 @@ export function OverviewPage({
         </Panel>
 
         <Panel title="Recent Audit Activity">
-          {data.recent_activity.length === 0 ? (
+          {recentActivity.length === 0 ? (
             <EmptyNotice message="No audit entries recorded yet." />
           ) : (
             <ul className="divide-y divide-[var(--cs-border)] text-[12px] m-0 p-0 list-none">
-              {data.recent_activity.map((a) => (
+              {recentActivity.map((a) => (
                 <li key={a.id} className="py-2 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <span className="font-mono-tabular font-medium text-[var(--cs-text)]">

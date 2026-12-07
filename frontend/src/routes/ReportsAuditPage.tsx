@@ -10,6 +10,7 @@ import {
   SeverityBadge,
   StatusBadge,
   formatUtc,
+  shortHex,
 } from "../components/UiPrimitives";
 
 interface ReportSummary {
@@ -43,8 +44,8 @@ interface AuditEntry {
   actor: string;
   actor_type: string;
   action: string;
-  target_type: string;
-  target_id: string;
+  target_type: string | null;
+  target_id: string | null;
   details: Record<string, unknown>;
   prev_hash: string;
   entry_hash: string;
@@ -176,7 +177,7 @@ export function ReportsAuditPage({ initialTab = "reports" }: { initialTab?: "rep
                       </div>
                       <div className="text-[13px] font-medium mt-1">{r.incident_title}</div>
                       <div className="text-[11px] text-[var(--cs-text-muted)] mt-1 font-mono-tabular">
-                        {r.id.slice(0, 14)} · {formatUtc(r.created_at)}
+                        {shortHex(r.id, 14)} · {formatUtc(r.created_at)}
                       </div>
                     </button>
                   ))}
@@ -190,7 +191,7 @@ export function ReportsAuditPage({ initialTab = "reports" }: { initialTab?: "rep
               title="Report Narrative & Verified Facts"
               subtitle={
                 reportDetailQuery.data
-                  ? `Facts SHA-256: ${reportDetailQuery.data.facts_sha256.slice(0, 20)}...`
+                  ? `Facts SHA-256: ${shortHex(reportDetailQuery.data.facts_sha256, 20)}`
                   : ""
               }
               actions={
@@ -328,10 +329,10 @@ export function ReportsAuditPage({ initialTab = "reports" }: { initialTab?: "rep
                       </td>
                       <td className="py-1.5 px-3 font-mono-tabular font-medium">{e.action}</td>
                       <td className="py-1.5 px-3 font-mono-tabular text-[var(--cs-text-muted)]">
-                        {e.target_type}:{e.target_id.slice(0, 14)}
+                        {e.target_type || "—"}:{shortHex(e.target_id, 14)}
                       </td>
                       <td className="py-1.5 px-3 font-mono-tabular text-[var(--cs-text-muted)]">
-                        {e.entry_hash.slice(0, 14)}...
+                        {shortHex(e.entry_hash, 14)}
                       </td>
                     </tr>
                   ))}

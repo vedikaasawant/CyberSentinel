@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, FlaskConical, KeyRound, RotateCcw, Sliders } from "lucide-react";
 
 import { apiFetch } from "../lib/api";
-import { EmptyNotice, ErrorNotice, Panel, SeverityBadge, StatusBadge } from "../components/UiPrimitives";
+import { EmptyNotice, ErrorNotice, Panel, SeverityBadge, StatusBadge, shortHex } from "../components/UiPrimitives";
 
 interface SettingsPayload {
   runtime: {
@@ -24,9 +24,12 @@ interface SettingsPayload {
 interface RuleItem {
   id: string;
   name: string;
-  severity: string;
+  family?: string;
+  severity_floor?: string;
+  severity?: string;
+  mitre_technique?: string | null;
   enabled: boolean;
-  description: string;
+  description?: string;
 }
 
 export function SettingsLabPage() {
@@ -49,11 +52,13 @@ export function SettingsLabPage() {
       apiFetch<{
         analysis_mode: string;
         provider: string;
-        model: string;
-        configured: boolean;
-        circuit_breaker: { state: string; failure_count: number };
+        model: string | null;
+        configured?: boolean;
+        circuit?: { state: string; opens_at?: string | null };
+        circuit_breaker?: { state: string; failure_count?: number };
         tokens_today: number;
-        daily_token_budget: number;
+        budget_today?: number;
+        daily_token_budget?: number;
       }>("/api/v1/agent/status"),
   });
 
@@ -89,7 +94,7 @@ export function SettingsLabPage() {
     onSuccess: (res) => {
       setBanner({
         kind: "ok",
-        text: `Lab scenario ${res.scenario_id} started against sandbox root (run ${res.run_id.slice(0, 10)}).`,
+        text: `Lab scenario ${res.scenario_id} started against sandbox root (run ${shortHex(res.run_id, 10)}).`,
       });
       void qc.invalidateQueries({ queryKey: ["overview"] });
       void qc.invalidateQueries({ queryKey: ["incidents"] });
@@ -180,13 +185,17 @@ export function SettingsLabPage() {
                     Sandbox Root: {cfg.runtime.cs_sandbox_root}
                   </div>
                   <div className="font-mono-tabular text-[var(--cs-text-muted)]">
-                    Agent Caps: {cfg.runtime.agent_max_steps} steps · {cfg.runtime.agent_max_seconds}
-                    s · {cfg.runtime.daily_token_budget.toLocaleString()} daily tokens
+                    Agent Caps: {cfg.runtime?.agent_max_steps ?? 14} steps ·{" "}
+                    {cfg.runtime?.agent_max_seconds ?? 120}s ·{" "}
+                    {(cfg.runtime?.daily_token_budget ?? 0).toLocaleString()} daily tokens
                   </div>
                   {agentStatusQuery.data && (
                     <div className="font-mono-tabular text-[var(--cs-text-muted)]">
-                      Circuit Breaker: {agentStatusQuery.data.circuit_breaker.state} · Model:{" "}
-                      {agentStatusQuery.data.model}
+                      Circuit Breaker:{" "}
+                      {agentStatusQuery.data.circuit?.state ??
+                        agentStatusQuery.data.circuit_breaker?.state ??
+                        "closed"}{" "}
+                      · Model: {agentStatusQuery.data.model ?? "—"}
                     </div>
                   )}
                 </div>
@@ -328,17 +337,21 @@ export function SettingsLabPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--cs-border)]">
-                {rulesQuery.data?.map((rule) => (
+                {(rulesQuery.data ?? []).map((rule) => (
                   <tr key={rule.id}>
                     <td className="py-2 px-4 font-mono-tabular font-semibold">{rule.id}</td>
                     <td className="py-2 px-3 font-medium">{rule.name}</td>
                     <td className="py-2 px-3">
-                      <SeverityBadge severity={rule.severity} />
+                      <SeverityBadge severity={rule.severity_floor ?? rule.severity ?? "info"} />
                     </td>
                     <td className="py-2 px-3">
                       <StatusBadge value={rule.enabled ? "enabled" : "disabled"} />
                     </td>
-                    <td className="py-2 px-3 text-[var(--cs-text-muted)]">{rule.description}</td>
+                    <td className="py-2 px-3 text-[var(--cs-text-muted)]">
+                      {rule.description ??
+                        [rule.family, rule.mitre_technique].filter(Boolean).join(" · ") ??
+                        "—"}
+                    </td>
                   </tr>
                 ))}
               </tbody>

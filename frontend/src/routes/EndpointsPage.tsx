@@ -9,6 +9,7 @@ import {
   StatusBadge,
   UntrustedText,
   formatUtc,
+  shortHex,
 } from "../components/UiPrimitives";
 
 interface EndpointItem {
@@ -103,7 +104,8 @@ export function EndpointsPage() {
           sha256: string;
           entropy: number;
           ftype: string;
-          state: string;
+          state?: string;
+          last_verified_at?: string | null;
         }>;
       }>(`/api/v1/scopes/${activeScopeId}/files?limit=100`),
   });
@@ -232,11 +234,12 @@ export function EndpointsPage() {
                     </thead>
                     <tbody>
                       {(telemetryQ.data?.items || []).map((ev) => {
+                        const payload = ev.payload ?? {};
                         const relPath =
-                          (ev.payload.rel_path_untrusted as string | undefined) ||
-                          (ev.payload.rel_path as string | undefined) ||
-                          (ev.payload.status as string | undefined) ||
-                          JSON.stringify(ev.payload).slice(0, 90);
+                          (payload.rel_path_untrusted as string | undefined) ||
+                          (payload.rel_path as string | undefined) ||
+                          (payload.status as string | undefined) ||
+                          shortHex(JSON.stringify(payload), 90);
                         return (
                           <tr key={ev.id} className="border-b border-[var(--cs-border)] last:border-b-0">
                             <td className="py-1.5 pr-3 font-mono-tabular">#{ev.seq}</td>
@@ -316,12 +319,16 @@ export function EndpointsPage() {
                             <UntrustedText text={f.rel_path_untrusted} />
                           </td>
                           <td className="py-1.5 pr-3 font-mono-tabular">{f.ftype}</td>
-                          <td className="py-1.5 pr-3 font-mono-tabular">{f.entropy.toFixed(2)}</td>
+                          <td className="py-1.5 pr-3 font-mono-tabular">
+                            {typeof f.entropy === "number" ? f.entropy.toFixed(2) : "—"}
+                          </td>
                           <td className="py-1.5 pr-3">
-                            <StatusBadge status={f.state} />
+                            <StatusBadge
+                              status={f.state ?? (f.last_verified_at ? "verified" : "ok")}
+                            />
                           </td>
                           <td className="py-1.5 font-mono-tabular text-[var(--cs-text-muted)]">
-                            {f.sha256.slice(0, 16)}...
+                            {shortHex(f.sha256, 16)}
                           </td>
                         </tr>
                       ))}

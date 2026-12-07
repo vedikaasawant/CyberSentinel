@@ -22,6 +22,7 @@ import {
   getStoredToken,
   setStoredToken,
 } from "../lib/api";
+import { RouteErrorBoundary } from "../components/RouteErrorBoundary";
 import { subscribeSseStream } from "../lib/sse";
 import type { HealthPayload } from "../lib/types";
 import { AgentWorkspacePage } from "../routes/AgentWorkspacePage";
@@ -313,15 +314,23 @@ function CyberSentinelShell() {
                 <span>Operator Session Authentication</span>
               </div>
               <p className="text-[13px] text-[var(--cs-text-muted)]">
-                Protected CyberSentinel endpoints require an operator API token (`X-CS-Token`). Run{" "}
+                Protected CyberSentinel endpoints require an operator API token (
+                <code className="font-mono-tabular bg-[#f0f2f5] px-1.5 py-0.5 rounded">
+                  X-CS-Token
+                </code>
+                ). Run{" "}
                 <code className="font-mono-tabular bg-[#f0f2f5] px-1.5 py-0.5 rounded">
                   .\start_demo.ps1
                 </code>{" "}
-                to open with your token automatically, or paste the contents of{" "}
+                locally, paste{" "}
                 <code className="font-mono-tabular bg-[#f0f2f5] px-1.5 py-0.5 rounded">
                   data/.api_token
+                </code>
+                , or enter your{" "}
+                <code className="font-mono-tabular bg-[#f0f2f5] px-1.5 py-0.5 rounded">
+                  CS_API_TOKEN
                 </code>{" "}
-                below.
+                variable on hosted deployments.
               </p>
               <form onSubmit={handleSaveToken} className="flex items-center gap-2">
                 <input
@@ -341,10 +350,13 @@ function CyberSentinelShell() {
               </form>
             </div>
           ) : (
-            <>
+            <RouteErrorBoundary routeKey={route} onResetOverview={() => setRoute("Overview")}>
               {route === "Overview" && (
                 <OverviewPage
-                  onNavigate={(next) => setRoute(next as RouteKey)}
+                  onNavigate={(next) => {
+                    const normalized = next === "/incidents" ? "Incidents" : next;
+                    setRoute(normalized as RouteKey);
+                  }}
                   onSelectIncident={(id) => {
                     setSelectedIncidentId(id);
                     setRoute("Incidents");
@@ -378,7 +390,7 @@ function CyberSentinelShell() {
               {route === "Reports" && <ReportsAuditPage initialTab="reports" />}
               {route === "Audit Log" && <ReportsAuditPage initialTab="audit" />}
               {route === "Settings" && <SettingsLabPage />}
-            </>
+            </RouteErrorBoundary>
           )}
         </main>
       </div>

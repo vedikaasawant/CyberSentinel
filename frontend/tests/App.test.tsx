@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/app/App";
+import { RouteErrorBoundary } from "../src/components/RouteErrorBoundary";
 
 function mockFullConsoleApi() {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -68,76 +69,173 @@ function mockFullConsoleApi() {
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
+    if (url.endsWith("/api/v1/snapshots?limit=50")) {
+      return new Response(
+        JSON.stringify({
+          items: [
+            {
+              id: "01TESTSNAP0000000000000001",
+              scope_id: "01TESTSCOPE000000000000001",
+              scope_label: "Synthetic Lab",
+              status: "complete",
+              integrity_status: "full_ok",
+              file_count: 1,
+              total_bytes: 512,
+              started_at: "2026-12-07T15:00:00Z",
+              completed_at: "2026-12-07T15:00:02Z",
+              last_verified_at: "2026-12-07T15:00:05Z",
+            },
+          ],
+          total: 1,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.endsWith("/api/v1/snapshots/01TESTSNAP0000000000000001")) {
+      return new Response(
+        JSON.stringify({
+          snapshot: {
+            id: "01TESTSNAP0000000000000001",
+            scope_id: "01TESTSCOPE000000000000001",
+            status: "complete",
+            integrity_status: "full_ok",
+            file_count: 1,
+            total_bytes: 512,
+            manifest_sha256: "a".repeat(64),
+            prev_manifest_sha256: null,
+            completed_at: "2026-12-07T15:00:02Z",
+            last_verified_at: "2026-12-07T15:00:05Z",
+            repo_rel_dir: "snapshots/01TESTSNAP0000000000000001",
+            immutability_note: "Tamper-evident SHA-256 chain.",
+          },
+          verifications: [],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.includes("/api/v1/snapshots/01TESTSNAP0000000000000001/files")) {
+      // Exact backend response schema from list_snapshot_files (no rel_path or blob_sha256)
+      return new Response(
+        JSON.stringify({
+          items: [
+            {
+              file_id: "01FILE00000000000000000001",
+              rel_path_untrusted: "finance/q4_summary.csv",
+              sha256: "b".repeat(64),
+              size_bytes: 512,
+              mtime: "2026-12-07T15:00:00Z",
+              entropy: 3.1,
+              ftype: "csv",
+              structure_ok: true,
+              object_rel_path: "objects/9b/8c/9b8c7d6e",
+            },
+          ],
+          next_cursor: null,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
     if (url.includes("/api/v1/settings")) {
       return new Response(
         JSON.stringify({
           runtime: {
             cs_env: "dev",
-            cs_bind_host: "127.0.0.1",
-            cs_port: 8787,
-            cs_sandbox_root: "C:/CyberSentinelLab/sandbox",
+            cs_bind_host: "0.0.0.0",
+            cs_port: 8080,
+            cs_sandbox_root: "/var/cybersentinel/sandbox",
             lab_mode: true,
-            agent_max_steps: 10,
-            agent_max_seconds: 90,
-            agent_max_tokens_in: 12000,
-            daily_token_budget: 200000,
+            agent_max_steps: 14,
+            agent_max_seconds: 120,
+            agent_max_tokens_in: 60000,
+            daily_token_budget: 300000,
           },
           settings: {
             analysis_mode: { value: "auto", updated_at: "2026-12-06T12:00:00Z", updated_by: "system" },
             llm_provider: { value: "gemini", updated_at: "2026-12-06T12:00:00Z", updated_by: "system" },
           },
           secrets: {
-            gemini_api_key: { configured: true, last4: "TEST" },
+            gemini_api_key: { configured: false, last4: null },
           },
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
     if (url.includes("/api/v1/rules")) {
+      // Exact backend DetectionRuleOut schema (severity_floor + family + mitre_technique)
       return new Response(
         JSON.stringify([
           {
             id: "R1",
             name: "Rapid File Modification Burst",
-            severity: "high",
+            family: "file_activity",
+            severity_floor: "high",
+            mitre_technique: "T1486",
+            params: {},
             enabled: true,
-            description: "Flags rapid file writes within protected scopes.",
+            version: 1,
+            updated_at: "2026-12-06T12:00:00Z",
           },
         ]),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
-    if (url.includes("/api/v1/agent/status") || url.includes("/api/v1/llm/status")) {
+    if (url.includes("/api/v1/agent/status")) {
+      // Exact backend GET /agent/status schema (uses `circuit`, model can be null)
       return new Response(
         JSON.stringify({
+          queue: { queued: 0, running: 0, dead: 0 },
           analysis_mode: "auto",
+          worker_mode: "agent_with_baseline_fallback",
+          circuit: { state: "closed", opens_at: null },
+          tokens_today: 0,
+          budget_today: 300000,
+          provider: "gemini",
+          model: null,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.includes("/api/v1/llm/status")) {
+      return new Response(
+        JSON.stringify({
           provider: "gemini",
           model: "gemini-2.5-flash",
-          configured: true,
-          circuit_breaker: { state: "closed", failure_count: 0 },
-          tokens_today: 240,
-          daily_token_budget: 200000,
+          configured: false,
+          circuit: "closed",
+          tokens_today: 0,
+          budget_today: 300000,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.includes("/api/v1/audit?limit=100")) {
+      // Includes nullable target_type/target_id per AuditEntryOut
+      return new Response(
+        JSON.stringify({
+          items: [
+            {
+              id: 1,
+              ts: "2026-12-07T15:00:00Z",
+              actor: "system",
+              actor_type: "system",
+              action: "db.initialized",
+              target_type: null,
+              target_id: null,
+              details: {},
+              prev_hash: "0".repeat(64),
+              entry_hash: "f".repeat(64),
+            },
+          ],
+          next_cursor: null,
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
     if (url.includes("/api/v1/backup/schedule")) {
-      return new Response(JSON.stringify({ interval_s: 300, enabled: true }), {
+      return new Response(JSON.stringify({ interval_s: 600, enabled: true }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
-    }
-    if (url.includes("/api/v1/audit/verify")) {
-      return new Response(
-        JSON.stringify({
-          ok: true,
-          checked: 12,
-          first_bad_id: null,
-          reason: null,
-          tamper_model: "tamper-evident SHA-256 hash chain",
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      );
     }
     return new Response(JSON.stringify({ items: [], total: 0 }), {
       status: 200,
@@ -146,7 +244,7 @@ function mockFullConsoleApi() {
   });
 }
 
-describe("App M8 console shell and navigation", () => {
+describe("App M8 console shell, API contracts, and crash recovery", () => {
   afterEach(() => {
     cleanup();
     window.sessionStorage.clear();
@@ -180,7 +278,7 @@ describe("App M8 console shell and navigation", () => {
     expect(screen.getByText("not initialized")).toBeInTheDocument();
   });
 
-  it("navigates across all primary CyberSentinel routes cleanly", async () => {
+  it("navigates across all primary CyberSentinel routes cleanly including snapshot files, audit nulls, and settings", async () => {
     window.sessionStorage.setItem("cybersentinel_operator_token", "test-token-123");
     mockFullConsoleApi();
 
@@ -192,16 +290,21 @@ describe("App M8 console shell and navigation", () => {
       expect(screen.getByText("Synthetic ransomware spike detected")).toBeInTheDocument();
     });
 
+    // View all button navigates cleanly without blank screen
+    fireEvent.click(screen.getByRole("button", { name: "View all" }));
+    await waitFor(() => {
+      expect(screen.getAllByText("Incidents").length).toBeGreaterThanOrEqual(1);
+    });
+
     const routeChecks: Array<[string, string]> = [
       ["Endpoints", "Endpoints"],
-      ["Incidents", "Incidents"],
       ["Approvals", "Human Approval Queue"],
-      ["Backup and Recovery", "Backup Snapshots"],
+      ["Backup and Recovery", "finance/q4_summary.csv"],
       ["Awareness Studio", "Incident-Driven Security Poster & Campaign Studio"],
       ["Agent Activity", "AI Investigation Workspace"],
       ["Reports", "Persisted Incident Reports"],
-      ["Audit Log", "Hash-Chained Audit Ledger"],
-      ["Settings", "Detection Rules Engine (R1–R8)"],
+      ["Audit Log", "db.initialized"],
+      ["Settings", "Rapid File Modification Burst"],
     ];
 
     for (const [navLabel, expectedText] of routeChecks) {
@@ -210,5 +313,61 @@ describe("App M8 console shell and navigation", () => {
         expect(screen.getAllByText(expectedText).length).toBeGreaterThanOrEqual(1);
       });
     }
+  });
+
+  it("handles empty / partial overview payloads without crashing", async () => {
+    window.sessionStorage.setItem("cybersentinel_operator_token", "test-token-123");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/api/v1/stream")) return new Response(null, { status: 204 });
+      if (url.endsWith("/api/v1/health")) {
+        return new Response(
+          JSON.stringify({
+            status: "ok",
+            version: "0.1.0",
+            db_ok: true,
+            collector_status: "online",
+            llm_status: "unconfigured",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/api/v1/overview")) {
+        return new Response(JSON.stringify({}), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ items: [], total: 0 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText("Security Operations Overview")).toBeInTheDocument();
+      expect(screen.getByText("No audit entries recorded yet.")).toBeInTheDocument();
+    });
+  });
+
+  it("renders RouteErrorBoundary recovery card instead of a blank screen on component errors", () => {
+    const Boom = () => {
+      throw new Error("Simulated slice crash");
+    };
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const onReset = vi.fn();
+
+    render(
+      <RouteErrorBoundary routeKey="Backup and Recovery" onResetOverview={onReset}>
+        <Boom />
+      </RouteErrorBoundary>,
+    );
+
+    expect(screen.getByText("Unable to render Backup and Recovery view")).toBeInTheDocument();
+    expect(screen.getByText("Simulated slice crash")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Return to Overview" }));
+    expect(onReset).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
   });
 });

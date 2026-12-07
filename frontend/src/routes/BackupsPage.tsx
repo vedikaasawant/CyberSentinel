@@ -11,6 +11,7 @@ import {
   StatusBadge,
   formatBytes,
   formatUtc,
+  shortHex,
 } from "../components/UiPrimitives";
 
 interface SnapshotRow {
@@ -70,11 +71,13 @@ interface SnapshotDetail {
 
 interface SnapshotFile {
   file_id?: string;
-  rel_path: string;
+  rel_path_untrusted?: string;
+  rel_path?: string;
   size_bytes: number;
-  file_sha256: string;
-  blob_sha256: string;
-  mtime_utc: string;
+  sha256?: string;
+  blob_sha256?: string;
+  object_rel_path?: string;
+  mtime?: string;
 }
 
 export function BackupsPage() {
@@ -301,7 +304,7 @@ export function BackupsPage() {
                     }`}
                   >
                     <td className="py-2 px-4 font-mono-tabular font-medium text-[var(--cs-accent)]">
-                      {snap.id.slice(0, 14)}
+                      {shortHex(snap.id, 14)}
                     </td>
                     <td className="py-2 px-3">{snap.scope_label}</td>
                     <td className="py-2 px-3">
@@ -421,17 +424,21 @@ export function BackupsPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--cs-border)]">
-                      {filesQuery.data?.items.map((f, idx) => (
-                        <tr key={`${f.rel_path}-${idx}`}>
-                          <td className="py-1.5 px-3 font-mono-tabular">{f.rel_path}</td>
-                          <td className="py-1.5 px-3 font-mono-tabular">
-                            {formatBytes(f.size_bytes)}
-                          </td>
-                          <td className="py-1.5 px-3 font-mono-tabular text-[var(--cs-text-muted)]">
-                            {f.blob_sha256.slice(0, 16)}...
-                          </td>
-                        </tr>
-                      ))}
+                      {(filesQuery.data?.items ?? []).map((f, idx) => {
+                        const relPath = f.rel_path_untrusted ?? f.rel_path ?? "—";
+                        const fileHash = f.sha256 ?? f.blob_sha256;
+                        return (
+                          <tr key={`${relPath}-${idx}`}>
+                            <td className="py-1.5 px-3 font-mono-tabular">{relPath}</td>
+                            <td className="py-1.5 px-3 font-mono-tabular">
+                              {formatBytes(f.size_bytes)}
+                            </td>
+                            <td className="py-1.5 px-3 font-mono-tabular text-[var(--cs-text-muted)]">
+                              {shortHex(fileHash, 16)}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
