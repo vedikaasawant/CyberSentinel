@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import os
 import tomllib
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -34,6 +35,9 @@ class Settings(BaseSettings):
     app_name: str = "CyberSentinel"
     app_version: str = "0.1.0"
     cs_env: str = Field(default="dev")
+    cs_cloud_mode: bool = Field(default=False)
+    cs_public_origin: str | None = Field(default=None)
+    cs_api_token: SecretStr | None = Field(default=None)
     cs_data_dir: Path = Field(default=PROJECT_ROOT / "data")
     cs_sandbox_root: Path = Field(default=Path("C:/CyberSentinelLab/sandbox"))
     cs_bind_host: str = Field(default="127.0.0.1")
@@ -62,14 +66,16 @@ class Settings(BaseSettings):
 
     @field_validator("cs_bind_host")
     @classmethod
-    def validate_loopback_host(cls, value: str) -> str:
-        """Refuse non-loopback bind hosts per Section 12.3."""
+    def validate_loopback_host(cls, value: str, info: ValidationInfo) -> str:
+        """Refuse non-loopback bind hosts locally unless explicit cs_cloud_mode is enabled."""
         normalized = value.strip().lower()
-        if normalized not in ALLOWED_LOOPBACK_HOSTS:
-            raise ValueError(
-                f"Non-loopback bind host '{value}' is forbidden; use 127.0.0.1 or localhost."
-            )
-        return normalized
+        if normalized in ALLOWED_LOOPBACK_HOSTS:
+            return normalized
+        if info.data.get("cs_cloud_mode") and normalized in ("0.0.0.0", "::"):
+            return normalized
+        raise ValueError(
+            f"Non-loopback bind host '{value}' is forbidden; use 127.0.0.1 or localhost."
+        )
 
     @property
     def resolved_data_dir(self) -> Path:
@@ -120,7 +126,7 @@ def get_settings() -> Settings:
         "cs_sandbox_root": app_cfg.get("sandbox_root", "C:/CyberSentinelLab/sandbox"),
         "lab_mode": app_cfg.get("lab_mode", False),
         "cs_bind_host": srv_cfg.get("bind_host", "127.0.0.1"),
-        "cs_port": srv_cfg.get("port", 8787),
+        "cs_port": int(os.environ["PORT"]) if os.environ.get("PORT") else srv_cfg.get("port", 8787),
         "heartbeat_interval_s": col_cfg.get("heartbeat_interval_s", 5),
         "backup_interval_s": bkp_cfg.get("backup_interval_s", 600),
         "verify_interval_s": bkp_cfg.get("verify_interval_s", 300),
@@ -137,4 +143,6 @@ def get_settings() -> Settings:
         "circuit_failure_threshold": agt_cfg.get("circuit_failure_threshold", 3),
         "circuit_open_seconds": agt_cfg.get("circuit_open_seconds", 300),
     }
+    if not os.environ.get("CS_PUBLIC_ORIGIN") and os.environ.get("RAILWAY_PUBLIC_DOMAIN"):
+        defaults["cs_public_origin"] = f"https://{os.environ['RAILWAY_PUBLIC_DOMAIN'].strip()}"
     return Settings(**defaults)

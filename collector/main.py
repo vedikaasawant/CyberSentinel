@@ -49,7 +49,10 @@ def run_collector(
     data_dir = settings.resolved_data_dir
     ep_id = endpoint_id or load_or_create_endpoint_id(data_dir)
     sb_root = sandbox_root or settings.cs_sandbox_root
-    target_url = api_url or f"http://{settings.cs_bind_host}:{settings.cs_port}"
+    connect_host = (
+        "127.0.0.1" if settings.cs_bind_host in ("0.0.0.0", "::") else settings.cs_bind_host
+    )
+    target_url = api_url or f"http://{connect_host}:{settings.cs_port}"
     hb_interval = heartbeat_interval_s or settings.heartbeat_interval_s
 
     sender = BatchSender(

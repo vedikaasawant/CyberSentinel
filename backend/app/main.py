@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
@@ -46,7 +47,11 @@ def _build_app_state(cfg: Settings, *, api_token_override: str | None = None) ->
     initialize_database(cfg)
     engine = create_db_engine(cfg.db_path)
     session_factory = create_session_factory(engine)
-    api_token = api_token_override or load_or_create_api_token(cfg.api_token_path)
+    api_token = (
+        api_token_override
+        or (cfg.cs_api_token.get_secret_value().strip() if cfg.cs_api_token else "")
+        or load_or_create_api_token(cfg.api_token_path)
+    )
     sse_hub = SSEHub(replay_size=500, keepalive_s=15.0)
     backup_store = BackupStore(cfg.resolved_data_dir / "backup_repo")
     recover_interrupted_backups(session_factory, backup_store, sse_hub=sse_hub)
@@ -159,17 +164,25 @@ def create_app(
     )
     register_exception_handlers(app)
 
+    allowed_hosts = set(ALLOWED_HOST_PREFIXES)
+    if cfg.cs_public_origin:
+        pub_host = urlsplit(cfg.cs_public_origin.strip()).hostname
+        if pub_host:
+            allowed_hosts.add(pub_host.lower())
+    if cfg.cs_cloud_mode:
+        allowed_hosts.add("healthcheck.railway.app")
+
     @app.middleware("http")
     async def request_context_and_host_guard(request: Request, call_next):  # type: ignore[no-untyped-def]
         req_id = new_ulid()
         request.state.request_id = req_id
 
         host_header = (request.headers.get("host") or "").split(":")[0].strip().lower()
-        if host_header and host_header not in ALLOWED_HOST_PREFIXES:
+        if host_header and host_header not in allowed_hosts:
             resp = error_response(
                 status_code=403,
                 code="E_FORBIDDEN_HOST",
-                message="Only localhost / 127.0.0.1 Host headers are permitted.",
+                message="Only permitted Host headers are allowed.",
                 details=None,
                 request_id=req_id,
             )

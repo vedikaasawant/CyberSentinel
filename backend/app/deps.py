@@ -85,6 +85,8 @@ def allowed_origins(settings: Settings) -> frozenset[str]:
     }
     if settings.cs_env == "dev":
         origins.update({"http://127.0.0.1:5173", "http://localhost:5173"})
+    if settings.cs_public_origin:
+        origins.add(settings.cs_public_origin.strip().rstrip("/").lower())
     return frozenset(origins)
 
 
