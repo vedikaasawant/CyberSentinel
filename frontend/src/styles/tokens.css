@@ -17,6 +17,8 @@
   --cs-sev-low-bg: #e6f2f6;
   --cs-ok: #2e7d4f;
   --cs-ok-bg: #e8f4ec;
+  --cs-sev-ok: var(--cs-ok);
+  --cs-sev-ok-bg: var(--cs-ok-bg);
   --cs-untrusted-bg: #f0f2f5;
   --cs-font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
   --cs-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;

@@ -13,7 +13,14 @@ import {
 
 import { apiFetch, downloadAuthorizedBlob } from "../lib/api";
 import type { IncidentSummary } from "../lib/types";
-import { EmptyNotice, ErrorNotice, Panel, StatusBadge, formatUtc } from "../components/UiPrimitives";
+import {
+  ApproveActionButton,
+  EmptyNotice,
+  ErrorNotice,
+  Panel,
+  StatusBadge,
+  formatUtc,
+} from "../components/UiPrimitives";
 
 interface PosterContent {
   headline: string;
@@ -695,12 +702,21 @@ export function AwarenessStudioPage({
                       </button>
                     </>
                   )}
+                  {posterDetail.poster.status === "pending_approval" &&
+                    posterDetail.approval?.status === "pending" &&
+                    onOpenApprovals && (
+                      <ApproveActionButton
+                        size="sm"
+                        label="Review & Approve Publish"
+                        onClick={onOpenApprovals}
+                      />
+                    )}
                   {posterDetail.poster.status === "published" && (
                     <button
                       type="button"
                       disabled={distributeMutation.isPending}
                       onClick={() => distributeMutation.mutate()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[var(--cs-sev-ok)] text-white font-medium hover:opacity-95"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] border border-[#143758] bg-[#1f4e79] hover:bg-[#163a5a] text-white font-medium transition-colors"
                     >
                       <Mail className="w-3.5 h-3.5" />
                       {distributeMutation.isPending

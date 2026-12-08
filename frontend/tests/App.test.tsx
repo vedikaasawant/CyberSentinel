@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/app/App";
 import { RouteErrorBoundary } from "../src/components/RouteErrorBoundary";
+import { ApproveActionButton } from "../src/components/UiPrimitives";
 
 function mockFullConsoleApi() {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -493,5 +494,18 @@ describe("App M8 console shell, API contracts, and crash recovery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Return to Overview" }));
     expect(onReset).toHaveBeenCalledTimes(1);
     spy.mockRestore();
+  });
+
+  it("renders ApproveActionButton with navy-blue background, white text, visible border, and checkmark", () => {
+    const onApprove = vi.fn();
+    render(<ApproveActionButton label="Approve & Execute" onClick={onApprove} />);
+    const btn = screen.getByRole("button", { name: "Approve & Execute" });
+    expect(btn).toBeInTheDocument();
+    expect(btn.className).toContain("bg-[#1f4e79]");
+    expect(btn.className).toContain("text-white");
+    expect(btn.className).toContain("border-[#143758]");
+    expect(btn.querySelector("svg")).not.toBeNull();
+    fireEvent.click(btn);
+    expect(onApprove).toHaveBeenCalledTimes(1);
   });
 });

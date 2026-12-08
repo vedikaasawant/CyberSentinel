@@ -24,6 +24,7 @@ import {
 import { apiFetch, downloadAuthorizedBlob } from "../lib/api";
 import type { HealthPayload, IncidentSummary, OverviewPayload } from "../lib/types";
 import {
+  ApproveActionButton,
   EmptyNotice,
   ErrorNotice,
   ModeBadge,
@@ -1392,15 +1393,13 @@ export function GuidedDemoPage({
                     className="w-full text-[13px] border border-[var(--cs-border)] rounded-[4px] px-3 py-1.5"
                   />
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={!restoreApproval.plan_hash_valid || approveRestoreMut.isPending}
+                    <ApproveActionButton
+                      label="Approve & Execute Restore"
+                      pendingLabel="Submitting..."
+                      pending={approveRestoreMut.isPending}
+                      disabled={!restoreApproval.plan_hash_valid}
                       onClick={() => approveRestoreMut.mutate("approve")}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[4px] bg-[var(--cs-sev-ok)] text-white text-[13px] font-medium disabled:opacity-50"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      {approveRestoreMut.isPending ? "Submitting..." : "Approve & Execute Restore"}
-                    </button>
+                    />
                     <button
                       type="button"
                       disabled={approveRestoreMut.isPending}
@@ -1607,15 +1606,13 @@ export function GuidedDemoPage({
                       </button>
                     )}
                     {posterApprovalDetailQ.data?.approval.status === "pending" && (
-                      <button
-                        type="button"
-                        disabled={approvePosterMut.isPending}
+                      <ApproveActionButton
+                        size="sm"
+                        label="Approve & Publish Poster"
+                        pendingLabel="Publishing..."
+                        pending={approvePosterMut.isPending}
                         onClick={() => approvePosterMut.mutate()}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[4px] bg-[var(--cs-sev-ok)] text-white font-medium"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Approve & Publish Poster
-                      </button>
+                      />
                     )}
                   </>
                 )}

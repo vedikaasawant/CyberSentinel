@@ -15,6 +15,7 @@ import {
 
 import { apiFetch } from "../lib/api";
 import {
+  ApproveActionButton,
   EmptyNotice,
   ErrorNotice,
   Panel,
@@ -539,15 +540,13 @@ export function ApprovalsPage({
                         />
                       </div>
                       <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={!appr.plan_hash_valid || decisionMutation.isPending}
+                        <ApproveActionButton
+                          label="Approve & Execute"
+                          pendingLabel="Submitting..."
+                          pending={decisionMutation.isPending}
+                          disabled={!appr.plan_hash_valid}
                           onClick={() => decisionMutation.mutate("approve")}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[4px] bg-[var(--cs-sev-ok)] text-white text-[13px] font-medium hover:opacity-95 disabled:opacity-50"
-                        >
-                          <CheckCircle2 className="w-4 h-4" />
-                          {decisionMutation.isPending ? "Submitting..." : "Approve & Execute"}
-                        </button>
+                        />
                         <button
                           type="button"
                           disabled={decisionMutation.isPending}

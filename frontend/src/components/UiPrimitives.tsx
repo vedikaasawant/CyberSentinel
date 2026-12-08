@@ -234,6 +234,36 @@ export function ErrorNotice({ message }: { message: string }) {
   );
 }
 
+export function ApproveActionButton({
+  label,
+  pendingLabel = "Submitting...",
+  pending = false,
+  disabled = false,
+  onClick,
+  size = "md",
+}: {
+  label: string;
+  pendingLabel?: string;
+  pending?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  size?: "sm" | "md";
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled || pending}
+      onClick={onClick}
+      className={`inline-flex items-center gap-1.5 rounded-[4px] border border-[#143758] bg-[#1f4e79] hover:bg-[#163a5a] text-white font-medium shadow-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+        size === "sm" ? "px-3 py-1.5 text-[12px]" : "px-4 py-2 text-[13px]"
+      }`}
+    >
+      <CheckCircle2 className="w-4 h-4 shrink-0 text-white" />
+      <span>{pending ? pendingLabel : label}</span>
+    </button>
+  );
+}
+
 export function PillarIcon({ state }: { state: "ok" | "active" | "idle" }) {
   if (state === "ok") return <CheckCircle2 className="w-4 h-4 text-[#2e7d4f]" />;
   if (state === "active") return <ShieldAlert className="w-4 h-4 text-[#1f4e79]" />;
