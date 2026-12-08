@@ -49,7 +49,7 @@ def expire_stale_approvals(
     now: datetime | None = None,
     sse_hub: SSEHub | None = None,
 ) -> list[str]:
-    """Mark any pending or approved requests whose expires_at <= now as 'expired'."""
+    """Expire stale pending/approved requests and reconcile stuck incidents."""
     now_dt = now or datetime.now(UTC)
     rows = session.execute(
         text(
@@ -62,6 +62,7 @@ def expire_stale_approvals(
     ).fetchall()
 
     expired_ids: list[str] = []
+    touched_restore_incidents: set[str] = set()
     for aid, kind, subject_id, inc_id, exp_s in rows:
         if parse_utc_iso(str(exp_s)) <= now_dt:
             aid_s = str(aid)
@@ -77,6 +78,7 @@ def expire_stale_approvals(
                     ),
                     {"rid": str(subject_id)},
                 )
+                touched_restore_incidents.add(str(inc_id))
             append_audit_entry(
                 session,
                 actor="system",
@@ -92,6 +94,46 @@ def expire_stale_approvals(
                     "approval.decided",
                     {"approval_id": aid_s, "kind": str(kind), "status": "expired"},
                 )
+
+    # Reconcile any incident still stuck in recommending/awaiting_approval with no live restore
+    # approval and no active job (handles both newly expired rows and pre-existing stale DB state).
+    stale_inc_rows = session.execute(
+        text(
+            """
+            SELECT i.id, COALESCE(i.final_severity, i.rule_severity), i.analysis_mode
+            FROM incidents i
+            WHERE i.status IN ('awaiting_approval', 'recommending')
+              AND NOT EXISTS (
+                SELECT 1 FROM approval_requests ar
+                WHERE ar.incident_id = i.id AND ar.kind = 'restore'
+                  AND ar.status IN ('pending', 'approved', 'consumed')
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM agent_jobs aj
+                WHERE aj.incident_id = i.id
+                  AND aj.status IN ('queued', 'leased', 'running')
+              )
+              AND EXISTS (
+                SELECT 1 FROM approval_requests ar
+                WHERE ar.incident_id = i.id AND ar.kind = 'restore'
+                  AND ar.status IN ('expired', 'rejected', 'invalidated')
+              )
+            """
+        )
+    ).fetchall()
+    for inc_id_row, inc_sev, inc_mode in stale_inc_rows:
+        inc_id_s = str(inc_id_row)
+        transition_incident_status(session, incident_id=inc_id_s, target_status="needs_human")
+        if sse_hub is not None:
+            sse_hub.publish(
+                "incident.updated",
+                {
+                    "incident_id": inc_id_s,
+                    "status": "needs_human",
+                    "severity": str(inc_sev),
+                    "analysis_mode": str(inc_mode),
+                },
+            )
     return expired_ids
 
 
@@ -134,6 +176,13 @@ def list_approvals(
     items: list[dict[str, Any]] = []
     for r in rows:
         plan_obj = json.loads(str(r[15]))
+        snap_ids = list(
+            dict.fromkeys(
+                str(it["snapshot_id"])
+                for it in plan_obj.get("items", [])
+                if isinstance(it, dict) and it.get("snapshot_id")
+            )
+        )
         items.append(
             {
                 "id": str(r[0]),
@@ -152,6 +201,7 @@ def list_approvals(
                 "incident_title": str(r[13]),
                 "incident_severity": str(r[14]),
                 "file_count": len(plan_obj.get("items", [])),
+                "snapshot_ids": snap_ids,
             }
         )
     return items

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import socket
 import subprocess
@@ -160,6 +161,101 @@ def test_snapshots_pagination_filtering_and_verified_counts(
         f"/api/v1/snapshots?before={p2['items'][0]['completed_at']}", headers=auth_headers
     ).json()
     assert [it["id"] for it in before_s1["items"]] == [s1["snapshot_id"]]
+
+    by_id = client.get(
+        f"/api/v1/snapshots?search={s1['snapshot_id'][:10]}", headers=auth_headers
+    ).json()
+    assert [it["id"] for it in by_id["items"]] == [s1["snapshot_id"]]
+
+
+def test_expired_approval_reconciles_stale_incident_status(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    mutating_headers: dict[str, str],
+) -> None:
+    """Expired restore approvals must move stale awaiting_approval incidents to needs_human."""
+    ep_id, scope_id, _sfs = _seed_sandbox_endpoint_and_scope(client)
+    state = client.app.state.cs
+    inc_id = new_ulid()
+    rec_id = new_ulid()
+    appr_id = new_ulid()
+    old_ts = "2026-12-07T16:25:00.000Z"
+    past_exp = "2026-12-07T16:55:00.000Z"
+    plan_obj = {"incident_id": inc_id, "sandbox_root": "/var/sandbox", "items": []}
+
+    with state.session_factory() as session:
+        with session.begin():
+            session.execute(
+                text(
+                    """
+                    INSERT INTO incidents (
+                      id, endpoint_id, scope_id, title, category, status,
+                      rule_severity, analysis_mode, dedupe_key,
+                      first_suspicious_at, last_event_at, detected_at, created_at
+                    )
+                    VALUES (
+                      :id, :ep, :sc, 'Stale ransomware test', 'ransomware_like',
+                      'awaiting_approval', 'high', 'agent', 'k-stale',
+                      :ts, :ts, :ts, :ts
+                    )
+                    """
+                ),
+                {"id": inc_id, "ep": ep_id, "sc": scope_id, "ts": old_ts},
+            )
+            session.execute(
+                text(
+                    """
+                    INSERT INTO recovery_recommendations (
+                      id, incident_id, investigation_id, status, overall_confidence,
+                      rationale_untrusted, uncertainties_json, plan_json, plan_hash,
+                      rpo_estimate_s, created_at
+                    )
+                    VALUES (:id, :iid, NULL, 'proposed', 'high', 'test', '[]', :pj, :ph, 10, :ts)
+                    """
+                ),
+                {
+                    "id": rec_id,
+                    "iid": inc_id,
+                    "pj": json.dumps(plan_obj),
+                    "ph": "0" * 64,
+                    "ts": old_ts,
+                },
+            )
+            session.execute(
+                text(
+                    """
+                    INSERT INTO approval_requests (
+                      id, kind, incident_id, subject_id, plan_json, plan_hash,
+                      status, requested_by, restore_mode, expires_at, created_at
+                    )
+                    VALUES (
+                      :id, 'restore', :iid, :subj, :pj, :ph,
+                      'pending', 'agent', 'in_place', :exp, :ts
+                    )
+                    """
+                ),
+                {
+                    "id": appr_id,
+                    "iid": inc_id,
+                    "subj": rec_id,
+                    "pj": json.dumps(plan_obj),
+                    "ph": "0" * 64,
+                    "exp": past_exp,
+                    "ts": old_ts,
+                },
+            )
+
+    detail = client.get(f"/api/v1/incidents/{inc_id}", headers=auth_headers).json()
+    assert detail["incident"]["status"] == "needs_human"
+    assert detail["latest_approval"]["id"] == appr_id
+    assert detail["latest_approval"]["status"] == "expired"
+
+    reinv = client.post(
+        f"/api/v1/incidents/{inc_id}/reinvestigate",
+        headers=mutating_headers,
+        json={"mode": "baseline"},
+    )
+    assert reinv.status_code == 200
 
 
 def test_m9_security_and_failure_gates(

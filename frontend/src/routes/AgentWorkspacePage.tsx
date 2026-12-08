@@ -54,10 +54,14 @@ export function AgentWorkspacePage({
   selectedInvestigationId,
   onSelectInvestigation,
   onOpenApprovals,
+  onOpenIncident,
+  onOpenAwareness,
 }: {
   selectedInvestigationId: string;
   onSelectInvestigation: (id: string) => void;
   onOpenApprovals: () => void;
+  onOpenIncident?: (incidentId: string) => void;
+  onOpenAwareness?: (incidentId: string) => void;
 }) {
   const [expandedStep, setExpandedStep] = useState<number | null>(null);
 
@@ -157,6 +161,48 @@ export function AgentWorkspacePage({
         <EmptyNotice message="No investigations have run yet. Trigger a lab simulation or detect endpoint activity to inspect live agent tool calls." />
       ) : (
         <>
+          {inv && (
+            <div className="p-3 bg-[#f8fafc] border border-[var(--cs-border)] rounded-[4px] flex flex-wrap items-center justify-between gap-2 text-[12px]">
+              <div className="flex flex-wrap items-center gap-2">
+                <ModeBadge mode={inv.mode} />
+                <span className="text-[var(--cs-text-muted)]">
+                  {inv.mode === "baseline"
+                    ? "Deterministic rule & 7-signal backup scorer fallback (no LLM reasoning calls used)."
+                    : `Live bounded ${inv.provider || "Gemini"} investigation grounded exclusively in policy-checked tool outputs.`}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {onOpenIncident && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenIncident(inv.incident_id)}
+                    className="px-2.5 py-1 border border-[var(--cs-border)] rounded-[4px] bg-white text-[12px] font-medium hover:bg-[#eef4fb]"
+                  >
+                    View Incident →
+                  </button>
+                )}
+                {detailQ.data?.state?.recommendation_id && (
+                  <button
+                    type="button"
+                    onClick={onOpenApprovals}
+                    className="px-2.5 py-1 rounded-[4px] bg-[var(--cs-accent)] text-white text-[12px] font-medium"
+                  >
+                    Review Recovery Approval →
+                  </button>
+                )}
+                {onOpenAwareness && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenAwareness(inv.incident_id)}
+                    className="px-2.5 py-1 border border-[var(--cs-border)] rounded-[4px] bg-white text-[12px] font-medium hover:bg-[#eef4fb]"
+                  >
+                    Awareness Studio
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
             <MetricTile
               label="Run Status"

@@ -96,10 +96,14 @@ interface InboxItem {
 }
 
 interface AwarenessStudioProps {
+  selectedIncidentId?: string;
   onOpenApprovals?: () => void;
 }
 
-export function AwarenessStudioPage({ onOpenApprovals }: AwarenessStudioProps) {
+export function AwarenessStudioPage({
+  selectedIncidentId,
+  onOpenApprovals,
+}: AwarenessStudioProps) {
   const qc = useQueryClient();
   const [incidentId, setIncidentId] = useState<string>("");
   const [templateId, setTemplateId] = useState<string>("ransomware_alert");
@@ -146,6 +150,12 @@ export function AwarenessStudioPage({ onOpenApprovals }: AwarenessStudioProps) {
   const posters = postersQuery.data?.items ?? [];
   const campaigns = campaignsQuery.data?.items ?? [];
   const recipients = recipientsQuery.data?.items ?? [];
+
+  useEffect(() => {
+    if (selectedIncidentId) {
+      setIncidentId(selectedIncidentId);
+    }
+  }, [selectedIncidentId]);
 
   useEffect(() => {
     if (!incidentId && incidents.length > 0) {

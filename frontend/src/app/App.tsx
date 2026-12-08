@@ -6,6 +6,7 @@ import {
   BookOpen,
   Bot,
   CheckSquare,
+  Compass,
   FileText,
   KeyRound,
   LayoutDashboard,
@@ -30,12 +31,14 @@ import { ApprovalsPage } from "../routes/ApprovalsPage";
 import { AwarenessStudioPage } from "../routes/AwarenessStudioPage";
 import { BackupsPage } from "../routes/BackupsPage";
 import { EndpointsPage } from "../routes/EndpointsPage";
+import { GuidedDemoPage } from "../routes/GuidedDemoPage";
 import { IncidentsPage } from "../routes/IncidentsPage";
 import { OverviewPage } from "../routes/OverviewPage";
 import { ReportsAuditPage } from "../routes/ReportsAuditPage";
 import { SettingsLabPage } from "../routes/SettingsLabPage";
 
 type RouteKey =
+  | "Guided Demo"
   | "Overview"
   | "Endpoints"
   | "Incidents"
@@ -54,6 +57,7 @@ const NAV_GROUPS: Array<{
   {
     label: "Operate",
     items: [
+      { key: "Guided Demo", icon: Compass },
       { key: "Overview", icon: LayoutDashboard },
       { key: "Endpoints", icon: Server },
       { key: "Incidents", icon: ShieldAlert },
@@ -84,6 +88,8 @@ const NAV_GROUPS: Array<{
 ];
 
 const ROUTE_SUBTITLES: Record<RouteKey, string> = {
+  "Guided Demo":
+    "Step-by-step live walkthrough — Readiness · Backup · Attack · Detect · Investigate · Approve · Recover · Educate · Report",
   Overview: "Four-pillar cyber resilience posture — Detect · Investigate · Educate · Recover",
   Endpoints: "Live collector heartbeats, bounded sandbox telemetry, and file baseline inventory",
   Incidents: "Detection correlation, evidence timeline, and incident lifecycle control",
@@ -101,6 +107,8 @@ function CyberSentinelShell() {
   const [route, setRoute] = useState<RouteKey>("Overview");
   const [selectedIncidentId, setSelectedIncidentId] = useState("");
   const [selectedInvestigationId, setSelectedInvestigationId] = useState("");
+  const [selectedSnapshotId, setSelectedSnapshotId] = useState("");
+  const [selectedApprovalId, setSelectedApprovalId] = useState("");
   const [token, setToken] = useState<string>(() => bootstrapTokenFromUrlHash() || getStoredToken());
   const [tokenDraft, setTokenDraft] = useState("");
   const [health, setHealth] = useState<HealthPayload | null>(null);
@@ -351,6 +359,25 @@ function CyberSentinelShell() {
             </div>
           ) : (
             <RouteErrorBoundary routeKey={route} onResetOverview={() => setRoute("Overview")}>
+              {route === "Guided Demo" && (
+                <GuidedDemoPage
+                  selectedIncidentId={selectedIncidentId}
+                  onSelectIncident={setSelectedIncidentId}
+                  onOpenRoute={(next) => setRoute(next as RouteKey)}
+                  onOpenSnapshot={(snapId) => {
+                    setSelectedSnapshotId(snapId);
+                    setRoute("Backup and Recovery");
+                  }}
+                  onOpenApproval={(apprId) => {
+                    setSelectedApprovalId(apprId);
+                    setRoute("Approvals");
+                  }}
+                  onOpenWorkspace={(invId) => {
+                    if (invId) setSelectedInvestigationId(invId);
+                    setRoute("Agent Activity");
+                  }}
+                />
+              )}
               {route === "Overview" && (
                 <OverviewPage
                   onNavigate={(next) => {
@@ -372,19 +399,60 @@ function CyberSentinelShell() {
                     if (invId) setSelectedInvestigationId(invId);
                     setRoute("Agent Activity");
                   }}
-                  onOpenApprovals={() => setRoute("Approvals")}
+                  onOpenApprovals={(apprId) => {
+                    if (apprId) setSelectedApprovalId(apprId);
+                    setRoute("Approvals");
+                  }}
+                  onOpenDemo={(incId) => {
+                    setSelectedIncidentId(incId);
+                    setRoute("Guided Demo");
+                  }}
                 />
               )}
-              {route === "Approvals" && <ApprovalsPage />}
-              {route === "Backup and Recovery" && <BackupsPage />}
+              {route === "Approvals" && (
+                <ApprovalsPage
+                  selectedApprovalId={selectedApprovalId}
+                  onOpenIncident={(incId) => {
+                    setSelectedIncidentId(incId);
+                    setRoute("Incidents");
+                  }}
+                  onOpenSnapshot={(snapId) => {
+                    setSelectedSnapshotId(snapId);
+                    setRoute("Backup and Recovery");
+                  }}
+                  onOpenAwareness={(incId) => {
+                    setSelectedIncidentId(incId);
+                    setRoute("Awareness Studio");
+                  }}
+                  onOpenReports={() => setRoute("Reports")}
+                />
+              )}
+              {route === "Backup and Recovery" && (
+                <BackupsPage
+                  selectedSnapshotId={selectedSnapshotId}
+                  onOpenIncidents={() => setRoute("Incidents")}
+                  onOpenDemo={() => setRoute("Guided Demo")}
+                />
+              )}
               {route === "Awareness Studio" && (
-                <AwarenessStudioPage onOpenApprovals={() => setRoute("Approvals")} />
+                <AwarenessStudioPage
+                  selectedIncidentId={selectedIncidentId}
+                  onOpenApprovals={() => setRoute("Approvals")}
+                />
               )}
               {route === "Agent Activity" && (
                 <AgentWorkspacePage
                   selectedInvestigationId={selectedInvestigationId}
                   onSelectInvestigation={setSelectedInvestigationId}
                   onOpenApprovals={() => setRoute("Approvals")}
+                  onOpenIncident={(incId) => {
+                    setSelectedIncidentId(incId);
+                    setRoute("Incidents");
+                  }}
+                  onOpenAwareness={(incId) => {
+                    setSelectedIncidentId(incId);
+                    setRoute("Awareness Studio");
+                  }}
                 />
               )}
               {route === "Reports" && <ReportsAuditPage initialTab="reports" />}

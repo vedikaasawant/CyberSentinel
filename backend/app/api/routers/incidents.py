@@ -12,10 +12,12 @@ from backend.app.agent.llm.gemini import get_gemini_capabilities
 from backend.app.agent.llm.ollama import get_ollama_capabilities
 from backend.app.agent.queue import JobEnqueueConflictError, enqueue_investigation_job
 from backend.app.api.models import StrictModel
+from backend.app.approvals.service import expire_stale_approvals
 from backend.app.core.audit import append_audit_entry
 from backend.app.core.errors import AppError
 from backend.app.core.ids import is_valid_ulid
 from backend.app.core.sanitize import sanitize_untrusted_text
+from backend.app.db.session import db_transaction
 from backend.app.deps import AppStateDep, DbSessionDep, require_scope
 from backend.app.incidents.evidence import identify_affected_files, store_evidence_item
 from backend.app.incidents.manager import MAX_REINVESTIGATIONS, transition_incident_status
@@ -56,7 +58,7 @@ def _ensure_incident_exists(session: DbSessionDep, incident_id: str) -> None:
 @router.get("/incidents")
 def list_incidents(
     _actor: Annotated[str, Depends(require_scope("read"))],
-    session: DbSessionDep,
+    state: AppStateDep,
     status: str | None = Query(default=None),
     severity: str | None = Query(default=None),
     category: str | None = Query(default=None),
@@ -80,18 +82,20 @@ def list_incidents(
         params["category"] = category
 
     where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-    rows = session.execute(
-        text(
-            f"""
-            SELECT id, endpoint_id, scope_id, title, category, status,
-                   rule_severity, final_severity, confidence, analysis_mode,
-                   first_suspicious_at, last_event_at, detected_at, resolved_at
-            FROM incidents
-            {where_sql}
-            """
-        ),
-        params,
-    ).fetchall()
+    with db_transaction(state.session_factory) as session:
+        expire_stale_approvals(session, sse_hub=state.sse_hub)
+        rows = session.execute(
+            text(
+                f"""
+                SELECT id, endpoint_id, scope_id, title, category, status,
+                       rule_severity, final_severity, confidence, analysis_mode,
+                       first_suspicious_at, last_event_at, detected_at, resolved_at
+                FROM incidents
+                {where_sql}
+                """
+            ),
+            params,
+        ).fetchall()
 
     items = [
         {
@@ -138,126 +142,152 @@ def list_incidents(
 def get_incident_detail(
     incident_id: str,
     _actor: Annotated[str, Depends(require_scope("read"))],
-    session: DbSessionDep,
+    state: AppStateDep,
 ) -> dict[str, Any]:
-    """Get incident detail, attached detections, assessment, and investigation summary."""
+    """Get incident detail, attached detections, assessment, investigation, and latest approval."""
     _require_ulid(incident_id, "incident_id")
-    inc = session.execute(
-        text(
-            """
-            SELECT id, endpoint_id, scope_id, title, category, status,
-                   rule_severity, final_severity, confidence, analysis_mode,
-                   dedupe_key, first_suspicious_at, last_event_at, detected_at,
-                   resolved_at, assessment_json, created_at
-            FROM incidents WHERE id = :id
-            """
-        ),
-        {"id": incident_id},
-    ).first()
-    if inc is None:
-        raise AppError(status_code=404, code="E_NOT_FOUND", message="Incident not found.")
+    with db_transaction(state.session_factory) as session:
+        expire_stale_approvals(session, sse_hub=state.sse_hub)
+        inc = session.execute(
+            text(
+                """
+                SELECT id, endpoint_id, scope_id, title, category, status,
+                       rule_severity, final_severity, confidence, analysis_mode,
+                       dedupe_key, first_suspicious_at, last_event_at, detected_at,
+                       resolved_at, assessment_json, created_at
+                FROM incidents WHERE id = :id
+                """
+            ),
+            {"id": incident_id},
+        ).first()
+        if inc is None:
+            raise AppError(status_code=404, code="E_NOT_FOUND", message="Incident not found.")
 
-    det_rows = session.execute(
-        text(
-            """
-            SELECT id, rule_id, endpoint_id, ts, severity, summary, event_ids_json
-            FROM detections
-            WHERE incident_id = :iid
-            ORDER BY ts ASC, id ASC
-            """
-        ),
-        {"iid": incident_id},
-    ).fetchall()
+        det_rows = session.execute(
+            text(
+                """
+                SELECT id, rule_id, endpoint_id, ts, severity, summary, event_ids_json
+                FROM detections
+                WHERE incident_id = :iid
+                ORDER BY ts ASC, id ASC
+                """
+            ),
+            {"iid": incident_id},
+        ).fetchall()
 
-    inv_row = session.execute(
-        text(
-            """
-            SELECT id, job_id, mode, status, steps_used, tokens_in, tokens_out,
-                   termination_reason, started_at, ended_at
-            FROM agent_investigations
-            WHERE incident_id = :iid
-            ORDER BY started_at DESC
-            LIMIT 1
-            """
-        ),
-        {"iid": incident_id},
-    ).first()
+        inv_row = session.execute(
+            text(
+                """
+                SELECT id, job_id, mode, status, steps_used, tokens_in, tokens_out,
+                       termination_reason, started_at, ended_at
+                FROM agent_investigations
+                WHERE incident_id = :iid
+                ORDER BY started_at DESC
+                LIMIT 1
+                """
+            ),
+            {"iid": incident_id},
+        ).first()
 
-    rec_row = session.execute(
-        text(
-            """
-            SELECT id, status, overall_confidence, plan_hash, rpo_estimate_s, created_at
-            FROM recovery_recommendations
-            WHERE incident_id = :iid
-            ORDER BY created_at DESC
-            LIMIT 1
-            """
-        ),
-        {"iid": incident_id},
-    ).first()
+        rec_row = session.execute(
+            text(
+                """
+                SELECT id, status, overall_confidence, plan_hash, rpo_estimate_s, created_at
+                FROM recovery_recommendations
+                WHERE incident_id = :iid
+                ORDER BY created_at DESC
+                LIMIT 1
+                """
+            ),
+            {"iid": incident_id},
+        ).first()
 
-    return {
-        "incident": {
-            "id": str(inc[0]),
-            "endpoint_id": str(inc[1]),
-            "scope_id": str(inc[2]) if inc[2] else None,
-            "title": str(inc[3]),
-            "category": str(inc[4]),
-            "status": str(inc[5]),
-            "rule_severity": str(inc[6]),
-            "final_severity": str(inc[7]) if inc[7] else None,
-            "severity": str(inc[7] or inc[6]),
-            "confidence": str(inc[8]) if inc[8] else None,
-            "analysis_mode": str(inc[9]),
-            "dedupe_key": str(inc[10]),
-            "first_suspicious_at": str(inc[11]) if inc[11] else None,
-            "last_event_at": str(inc[12]) if inc[12] else None,
-            "detected_at": str(inc[13]),
-            "resolved_at": str(inc[14]) if inc[14] else None,
-            "created_at": str(inc[16]),
-        },
-        "detections": [
-            {
-                "id": str(r[0]),
-                "rule_id": str(r[1]),
-                "endpoint_id": str(r[2]),
-                "ts": str(r[3]),
-                "severity": str(r[4]),
-                "summary": str(r[5]),
-                "event_ids": json.loads(str(r[6])),
-            }
-            for r in det_rows
-        ],
-        "assessment": json.loads(str(inc[15])) if inc[15] else None,
-        "current_investigation": (
-            {
-                "id": str(inv_row[0]),
-                "job_id": str(inv_row[1]),
-                "mode": str(inv_row[2]),
-                "status": str(inv_row[3]),
-                "steps_used": int(inv_row[4]),
-                "tokens_in": int(inv_row[5]),
-                "tokens_out": int(inv_row[6]),
-                "termination_reason": str(inv_row[7]) if inv_row[7] else None,
-                "started_at": str(inv_row[8]),
-                "ended_at": str(inv_row[9]) if inv_row[9] else None,
-            }
-            if inv_row is not None
-            else None
-        ),
-        "recommendation_summary": (
-            {
-                "id": str(rec_row[0]),
-                "status": str(rec_row[1]),
-                "overall_confidence": str(rec_row[2]),
-                "plan_hash": str(rec_row[3]),
-                "rpo_estimate_s": int(rec_row[4]) if rec_row[4] is not None else None,
-                "created_at": str(rec_row[5]),
-            }
-            if rec_row is not None
-            else None
-        ),
-    }
+        appr_row = session.execute(
+            text(
+                """
+                SELECT id, kind, status, expires_at, created_at
+                FROM approval_requests
+                WHERE incident_id = :iid
+                ORDER BY created_at DESC, id DESC
+                LIMIT 1
+                """
+            ),
+            {"iid": incident_id},
+        ).first()
+
+        return {
+            "incident": {
+                "id": str(inc[0]),
+                "endpoint_id": str(inc[1]),
+                "scope_id": str(inc[2]) if inc[2] else None,
+                "title": str(inc[3]),
+                "category": str(inc[4]),
+                "status": str(inc[5]),
+                "rule_severity": str(inc[6]),
+                "final_severity": str(inc[7]) if inc[7] else None,
+                "severity": str(inc[7] or inc[6]),
+                "confidence": str(inc[8]) if inc[8] else None,
+                "analysis_mode": str(inc[9]),
+                "dedupe_key": str(inc[10]),
+                "first_suspicious_at": str(inc[11]) if inc[11] else None,
+                "last_event_at": str(inc[12]) if inc[12] else None,
+                "detected_at": str(inc[13]),
+                "resolved_at": str(inc[14]) if inc[14] else None,
+                "created_at": str(inc[16]),
+            },
+            "detections": [
+                {
+                    "id": str(r[0]),
+                    "rule_id": str(r[1]),
+                    "endpoint_id": str(r[2]),
+                    "ts": str(r[3]),
+                    "severity": str(r[4]),
+                    "summary": str(r[5]),
+                    "event_ids": json.loads(str(r[6])),
+                }
+                for r in det_rows
+            ],
+            "assessment": json.loads(str(inc[15])) if inc[15] else None,
+            "current_investigation": (
+                {
+                    "id": str(inv_row[0]),
+                    "job_id": str(inv_row[1]),
+                    "mode": str(inv_row[2]),
+                    "status": str(inv_row[3]),
+                    "steps_used": int(inv_row[4]),
+                    "tokens_in": int(inv_row[5]),
+                    "tokens_out": int(inv_row[6]),
+                    "termination_reason": str(inv_row[7]) if inv_row[7] else None,
+                    "started_at": str(inv_row[8]),
+                    "ended_at": str(inv_row[9]) if inv_row[9] else None,
+                }
+                if inv_row is not None
+                else None
+            ),
+            "recommendation_summary": (
+                {
+                    "id": str(rec_row[0]),
+                    "status": str(rec_row[1]),
+                    "overall_confidence": str(rec_row[2]),
+                    "plan_hash": str(rec_row[3]),
+                    "rpo_estimate_s": int(rec_row[4]) if rec_row[4] is not None else None,
+                    "created_at": str(rec_row[5]),
+                }
+                if rec_row is not None
+                else None
+            ),
+            "latest_approval": (
+                {
+                    "id": str(appr_row[0]),
+                    "kind": str(appr_row[1]),
+                    "status": str(appr_row[2]),
+                    "expires_at": str(appr_row[3]),
+                    "created_at": str(appr_row[4]),
+                }
+                if appr_row is not None
+                else None
+            ),
+        }
 
 
 @router.get("/incidents/{incident_id}/timeline")

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, CheckCircle2, Play, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Archive, CheckCircle2, Play, Search, ShieldAlert, ShieldCheck } from "lucide-react";
 
 import { apiFetch } from "../lib/api";
 import {
@@ -95,9 +95,19 @@ interface SnapshotsListResponse {
 
 const SNAPSHOT_PAGE_SIZE = 50;
 
-export function BackupsPage() {
+export function BackupsPage({
+  selectedSnapshotId: initialSnapshotId,
+  onOpenIncidents,
+  onOpenDemo,
+}: {
+  selectedSnapshotId?: string;
+  onOpenIncidents?: () => void;
+  onOpenDemo?: () => void;
+} = {}) {
   const qc = useQueryClient();
-  const [selectedSnapshotId, setSelectedSnapshotId] = useState<string | null>(null);
+  const [selectedSnapshotId, setSelectedSnapshotId] = useState<string | null>(
+    initialSnapshotId || null,
+  );
   const [selectedScopeId, setSelectedScopeId] = useState<string>("");
   const [verifyDepth, setVerifyDepth] = useState<"metadata" | "sampled" | "full">("full");
   const [offset, setOffset] = useState<number>(0);
@@ -105,10 +115,17 @@ export function BackupsPage() {
     "all",
   );
   const [beforeFilter, setBeforeFilter] = useState<string>("");
+  const [searchText, setSearchText] = useState<string>("");
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
+  useEffect(() => {
+    if (initialSnapshotId) {
+      setSelectedSnapshotId(initialSnapshotId);
+    }
+  }, [initialSnapshotId]);
+
   const snapshotsQuery = useQuery({
-    queryKey: ["snapshots", offset, integrityFilter, beforeFilter],
+    queryKey: ["snapshots", offset, integrityFilter, beforeFilter, searchText],
     queryFn: () => {
       const qs = new URLSearchParams({
         limit: String(SNAPSHOT_PAGE_SIZE),
@@ -117,6 +134,9 @@ export function BackupsPage() {
       });
       if (beforeFilter.trim()) {
         qs.set("before", beforeFilter.trim());
+      }
+      if (searchText.trim()) {
+        qs.set("search", searchText.trim());
       }
       return apiFetch<SnapshotsListResponse>(`/api/v1/snapshots?${qs.toString()}`);
     },
@@ -312,12 +332,48 @@ export function BackupsPage() {
           </div>
         }
       >
-        <div className="px-4 py-2 bg-[#f8fafc] border-b border-[var(--cs-border)] text-[12px] text-[var(--cs-text-muted)]">
-          Repository Model: Write-once by application convention and tamper-evident via SHA-256
-          manifest chains — not hardware-immutable against root-level tampering.
+        <div className="px-4 py-2 bg-[#f8fafc] border-b border-[var(--cs-border)] flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--cs-text-muted)]">
+          <span>
+            Repository Model: Tamper-evident SHA-256 content-addressed backups inside the sandbox
+            repository. Verify integrity before relying on a snapshot for incident recovery.
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            {onOpenIncidents && (
+              <button
+                type="button"
+                onClick={onOpenIncidents}
+                className="text-[12px] font-medium text-[var(--cs-accent)] hover:underline"
+              >
+                View Incidents →
+              </button>
+            )}
+            {onOpenDemo && (
+              <button
+                type="button"
+                onClick={onOpenDemo}
+                className="text-[12px] font-medium px-2 py-0.5 border border-[var(--cs-border)] rounded bg-white text-[var(--cs-text)] hover:bg-[#eef4fb]"
+              >
+                Guided Demo
+              </button>
+            )}
+          </div>
         </div>
         <div className="px-4 py-2.5 bg-white border-b border-[var(--cs-border)] flex flex-wrap items-center justify-between gap-2 text-[12px]">
           <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-[var(--cs-text-muted)] absolute left-2 top-1.5" />
+              <input
+                type="text"
+                aria-label="Search snapshots"
+                value={searchText}
+                onChange={(e) => {
+                  setOffset(0);
+                  setSearchText(e.target.value);
+                }}
+                placeholder="Search ID, scope, or date..."
+                className="w-52 pl-7 pr-2 py-1 text-[12px] border border-[var(--cs-border)] rounded-[4px] bg-white"
+              />
+            </div>
             <select
               aria-label="Filter integrity status"
               value={integrityFilter}
@@ -343,15 +399,16 @@ export function BackupsPage() {
                 setBeforeFilter(e.target.value);
               }}
               placeholder="Before UTC (e.g. 2026-12-07T16:23:43Z)"
-              className="w-64 text-[12px] font-mono-tabular border border-[var(--cs-border)] rounded-[4px] px-2 py-1 bg-white"
+              className="w-60 text-[12px] font-mono-tabular border border-[var(--cs-border)] rounded-[4px] px-2 py-1 bg-white"
             />
-            {(beforeFilter || integrityFilter !== "all" || offset > 0) && (
+            {(beforeFilter || searchText || integrityFilter !== "all" || offset > 0) && (
               <button
                 type="button"
                 onClick={() => {
                   setOffset(0);
                   setIntegrityFilter("all");
                   setBeforeFilter("");
+                  setSearchText("");
                 }}
                 className="text-[12px] px-2 py-1 border border-[var(--cs-border)] rounded-[4px] bg-white hover:bg-[#f8fafc]"
               >

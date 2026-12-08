@@ -20,6 +20,7 @@ export interface OverviewPayload {
     all_by_severity: Record<string, number>;
   };
   pending_approvals: number;
+  lab_mode?: boolean;
   backup: {
     last_snapshot: {
       id: string;

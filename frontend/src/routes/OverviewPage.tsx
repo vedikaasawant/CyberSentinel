@@ -86,11 +86,18 @@ export function OverviewPage({
             Live local-first posture across endpoint monitoring, AI investigation, verified backup, and human-gated recovery.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <ModeBadge mode={agent.analysis_mode} />
           <span className="text-[12px] text-[var(--cs-text-muted)] font-mono-tabular">
             Model: {agent.model || "—"}
           </span>
+          <button
+            type="button"
+            onClick={() => onNavigate("Guided Demo")}
+            className="px-3 py-1 rounded-[4px] bg-[var(--cs-accent)] text-white text-[12px] font-medium hover:opacity-95"
+          >
+            Open Guided Demo →
+          </button>
         </div>
       </div>
 
@@ -99,32 +106,38 @@ export function OverviewPage({
         {[
           {
             step: "1. Detect",
+            route: "Endpoints",
             desc: "User-mode watchdog & rules R1–R8",
             state: endpoints.online > 0 ? ("ok" as const) : ("idle" as const),
             meta: `${endpoints.online}/${endpoints.total} endpoints online`,
           },
           {
             step: "2. Investigate",
+            route: "Agent Activity",
             desc: "Bounded Pydantic AI + deterministic policy",
             state: agent.configured ? ("active" as const) : ("idle" as const),
             meta: `${(agent.tokens_today ?? 0).toLocaleString()} / ${(agent.budget_today ?? 0).toLocaleString()} daily tokens`,
           },
           {
             step: "3. Educate",
+            route: "Awareness Studio",
             desc: "Incident-bound fact-only awareness posters",
             state: "ok" as const,
             meta: "Safety-scanned SVG & print PDF",
           },
           {
             step: "4. Recover",
+            route: "Approvals",
             desc: "Human approval + plan_hash + SHA-256 verify",
             state: data.recovery?.status === "verified" ? ("ok" as const) : ("idle" as const),
             meta: data.recovery ? `Last RTO: ${data.recovery.rto_s ?? "—"}s` : "No restoration executed yet",
           },
         ].map((p) => (
-          <div
+          <button
             key={p.step}
-            className="bg-[var(--cs-surface)] border border-[var(--cs-border)] rounded-[4px] px-3.5 py-2.5 flex items-start gap-2.5"
+            type="button"
+            onClick={() => onNavigate(p.route)}
+            className="text-left bg-[var(--cs-surface)] border border-[var(--cs-border)] hover:border-[var(--cs-accent)] rounded-[4px] px-3.5 py-2.5 flex items-start gap-2.5 transition-colors"
           >
             <div className="mt-0.5">
               <PillarIcon state={p.state} />
@@ -136,7 +149,7 @@ export function OverviewPage({
                 {p.meta}
               </div>
             </div>
-          </div>
+          </button>
         ))}
       </div>
 

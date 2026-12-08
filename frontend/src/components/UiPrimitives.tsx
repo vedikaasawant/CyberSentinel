@@ -6,6 +6,30 @@ export function formatUtc(ts: string | null | undefined): string {
   return ts.replace("T", " ").replace(/\.\d+Z$/, " UTC").replace(/Z$/, " UTC");
 }
 
+export function formatApprovalExpiry(expiresAt: string | null | undefined): {
+  expired: boolean;
+  label: string;
+} {
+  if (!expiresAt) return { expired: false, label: "No expiry set" };
+  const expMs = Date.parse(expiresAt);
+  if (Number.isNaN(expMs)) return { expired: false, label: formatUtc(expiresAt) };
+  const diffSec = Math.floor((expMs - Date.now()) / 1000);
+  if (diffSec <= 0) {
+    const agoMin = Math.max(1, Math.floor(Math.abs(diffSec) / 60));
+    if (agoMin >= 60) {
+      const h = Math.floor(agoMin / 60);
+      return { expired: true, label: `Expired ${h}h ${agoMin % 60}m ago` };
+    }
+    return { expired: true, label: `Expired ${agoMin}m ago` };
+  }
+  const mins = Math.floor(diffSec / 60);
+  const secs = diffSec % 60;
+  return {
+    expired: false,
+    label: mins > 0 ? `${mins}m ${secs}s remaining` : `${secs}s remaining`,
+  };
+}
+
 export function shortHex(value: string | null | undefined, length = 14): string {
   if (typeof value !== "string" || value.length === 0) return "—";
   return value.length > length ? `${value.slice(0, length)}...` : value;

@@ -1,6 +1,17 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, FileCheck2, ShieldCheck, XCircle } from "lucide-react";
+import {
+  Archive,
+  ArrowRight,
+  Bot,
+  CheckCircle2,
+  Clock,
+  Cpu,
+  FileCheck2,
+  ShieldAlert,
+  ShieldCheck,
+  XCircle,
+} from "lucide-react";
 
 import { apiFetch } from "../lib/api";
 import {
@@ -10,7 +21,9 @@ import {
   SeverityBadge,
   StatusBadge,
   UntrustedText,
+  formatApprovalExpiry,
   formatUtc,
+  shortHex,
 } from "../components/UiPrimitives";
 
 interface ApprovalSummary {
@@ -110,12 +123,30 @@ interface RestorationDetailPayload {
   }>;
 }
 
-export function ApprovalsPage() {
+export function ApprovalsPage({
+  selectedApprovalId,
+  onOpenIncident,
+  onOpenSnapshot,
+  onOpenAwareness,
+  onOpenReports,
+}: {
+  selectedApprovalId?: string;
+  onOpenIncident?: (incidentId: string) => void;
+  onOpenSnapshot?: (snapshotId: string) => void;
+  onOpenAwareness?: (incidentId: string) => void;
+  onOpenReports?: () => void;
+} = {}) {
   const qc = useQueryClient();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(selectedApprovalId || null);
   const [restoreMode, setRestoreMode] = useState<"in_place" | "side_by_side">("in_place");
   const [reason, setReason] = useState("Verified clean snapshot hashes and approved recovery.");
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+
+  useEffect(() => {
+    if (selectedApprovalId) {
+      setSelectedId(selectedApprovalId);
+    }
+  }, [selectedApprovalId]);
 
   const listQuery = useQuery({
     queryKey: ["approvals"],
@@ -195,9 +226,47 @@ export function ApprovalsPage() {
     },
   });
 
+  const refreshMutation = useMutation({
+    mutationFn: async ({ incidentId, mode }: { incidentId: string; mode: "agent" | "baseline" }) =>
+      apiFetch(`/api/v1/incidents/${incidentId}/reinvestigate`, {
+        method: "POST",
+        body: JSON.stringify({ mode }),
+      }),
+    onSuccess: (_res, vars) => {
+      setBanner({
+        kind: "ok",
+        text: `Requested fresh ${vars.mode} recommendation. Once analysis finishes, the new pending approval will appear at the top of the queue without auto-approving.`,
+      });
+      void qc.invalidateQueries({ queryKey: ["approvals"] });
+      void qc.invalidateQueries({ queryKey: ["incidents"] });
+      void qc.invalidateQueries({ queryKey: ["incident-detail", vars.incidentId] });
+    },
+    onError: (err) => {
+      setBanner({
+        kind: "err",
+        text: err instanceof Error ? err.message : "Failed to request fresh recommendation.",
+      });
+    },
+  });
+
   const detail = detailQuery.data;
   const appr = detail?.approval;
   const rest = restorationQuery.data;
+  const expiryInfo = formatApprovalExpiry(appr?.expires_at);
+  const referencedSnapshots = Array.from(
+    new Map(
+      (detail?.verdict_items ?? []).map((vi) => [
+        vi.snapshot_id,
+        {
+          id: vi.snapshot_id,
+          completed_at: vi.snapshot_completed_at,
+          integrity_status: vi.snapshot_integrity_status,
+        },
+      ]),
+    ).values(),
+  );
+  const isTerminalIncident =
+    detail?.incident.status === "resolved" || detail?.incident.status === "closed_benign";
 
   return (
     <div className="space-y-4">
@@ -307,18 +376,54 @@ export function ApprovalsPage() {
                         </span>
                       </div>
                     </div>
-                    <div className="p-3 bg-[#f9fafb] border border-[var(--cs-border)] rounded-[4px] space-y-1">
+                    <div className="p-3 bg-[#f9fafb] border border-[var(--cs-border)] rounded-[4px] space-y-1.5">
                       <div>
                         <span className="text-[var(--cs-text-muted)]">Kind:</span>{" "}
-                        <span className="font-mono-tabular">{appr.kind}</span>
+                        <span className="font-mono-tabular">
+                          {appr.kind === "restore" ? "Restore Plan (backup recovery)" : "Poster Publication"}
+                        </span>
                       </div>
-                      <div>
-                        <span className="text-[var(--cs-text-muted)]">Expires:</span>{" "}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[var(--cs-text-muted)]">Expires:</span>
                         <span className="font-mono-tabular">{formatUtc(appr.expires_at)}</span>
+                        <span
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium ${
+                            expiryInfo.expired
+                              ? "bg-[#fbeaea] text-[#a61b1b]"
+                              : "bg-[#e6eff7] text-[#1f4e79]"
+                          }`}
+                        >
+                          <Clock className="w-3 h-3" />
+                          {expiryInfo.label}
+                        </span>
                       </div>
                       <div>
                         <span className="text-[var(--cs-text-muted)]">Decided By:</span>{" "}
                         <span>{appr.decided_by ?? "Pending human review"}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {onOpenIncident && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenIncident(detail.incident.id)}
+                            className="text-[11px] font-medium text-[var(--cs-accent)] hover:underline"
+                          >
+                            View Incident ({shortHex(detail.incident.id, 10)}) →
+                          </button>
+                        )}
+                        {referencedSnapshots.map((snap) =>
+                          onOpenSnapshot ? (
+                            <button
+                              key={snap.id}
+                              type="button"
+                              onClick={() => onOpenSnapshot(snap.id)}
+                              className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 border border-[var(--cs-border)] rounded bg-white text-[var(--cs-accent)] hover:bg-[#eef4fb]"
+                            >
+                              <Archive className="w-3 h-3" />
+                              Inspect Snapshot {shortHex(snap.id, 10)}
+                            </button>
+                          ) : null,
+                        )}
                       </div>
                       {appr.decision_reason && (
                         <div>
@@ -453,6 +558,76 @@ export function ApprovalsPage() {
                           Reject Proposal
                         </button>
                       </div>
+                      {!appr.plan_hash_valid && (
+                        <div className="text-[12px] text-[var(--cs-sev-critical)]">
+                          Approval is disabled because the live database plan no longer matches the cryptographic plan hash.
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {appr.status !== "pending" && (
+                    <div className="border-t border-[var(--cs-border)] pt-4">
+                      <div className="p-3 bg-[#f8fafc] border border-[var(--cs-border)] rounded-[4px] space-y-2.5 text-[12px]">
+                        <div className="flex items-start gap-2">
+                          <ShieldAlert className="w-4 h-4 text-[#946200] shrink-0 mt-0.5" />
+                          <div>
+                            <div className="font-semibold text-[var(--cs-text)]">
+                              Approval decision unavailable (status: {appr.status})
+                            </div>
+                            <div className="text-[var(--cs-text-muted)] mt-0.5">
+                              {appr.status === "expired"
+                                ? `This proposal expired on ${formatUtc(appr.expires_at)} (${expiryInfo.label}) under the short-lived approval security policy and can no longer be approved directly.`
+                                : appr.status === "consumed"
+                                  ? "This proposal was already approved and executed cleanly."
+                                  : appr.status === "approved"
+                                    ? "This proposal has already been approved and queued for background execution."
+                                    : appr.status === "rejected"
+                                      ? "This proposal was rejected by an operator."
+                                      : "This proposal was superseded by a newer recovery recommendation."}
+                            </div>
+                          </div>
+                        </div>
+
+                        {appr.kind === "restore" &&
+                          (appr.status === "expired" ||
+                            appr.status === "rejected" ||
+                            appr.status === "invalidated") &&
+                          !isTerminalIncident && (
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                              <button
+                                type="button"
+                                disabled={refreshMutation.isPending}
+                                onClick={() =>
+                                  refreshMutation.mutate({
+                                    incidentId: appr.incident_id,
+                                    mode: "agent",
+                                  })
+                                }
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] bg-[var(--cs-accent)] text-white text-[12px] font-medium hover:opacity-95 disabled:opacity-50"
+                              >
+                                <Bot className="w-3.5 h-3.5" />
+                                {refreshMutation.isPending
+                                  ? "Requesting..."
+                                  : "Request Fresh Recommendation (AI)"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={refreshMutation.isPending}
+                                onClick={() =>
+                                  refreshMutation.mutate({
+                                    incidentId: appr.incident_id,
+                                    mode: "baseline",
+                                  })
+                                }
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] border border-[var(--cs-border)] bg-white text-[var(--cs-text)] text-[12px] font-medium hover:bg-[#f6f7f9] disabled:opacity-50"
+                              >
+                                <Cpu className="w-3.5 h-3.5" />
+                                Request Fresh Baseline Plan
+                              </button>
+                            </div>
+                          )}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -525,6 +700,35 @@ export function ApprovalsPage() {
                         </tbody>
                       </table>
                     </div>
+
+                    {rest.status === "verified" && (onOpenAwareness || onOpenReports) && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--cs-border)] text-[12px]">
+                        <span className="text-[var(--cs-text-muted)]">
+                          Restoration verified. Continue to staff awareness or export the incident report:
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {onOpenAwareness && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenAwareness(detail.incident.id)}
+                              className="inline-flex items-center gap-1 px-3 py-1 rounded-[4px] bg-[var(--cs-accent)] text-white font-medium"
+                            >
+                              Awareness Studio
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {onOpenReports && (
+                            <button
+                              type="button"
+                              onClick={onOpenReports}
+                              className="inline-flex items-center gap-1 px-3 py-1 rounded-[4px] border border-[var(--cs-border)] bg-white font-medium"
+                            >
+                              View Final Report
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </Panel>
               )}

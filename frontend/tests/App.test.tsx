@@ -257,6 +257,82 @@ function mockFullConsoleApi() {
         headers: { "Content-Type": "application/json" },
       });
     }
+    if (url.includes("/api/v1/approvals/01TESTAPPR0000000000000001")) {
+      return new Response(
+        JSON.stringify({
+          approval: {
+            id: "01TESTAPPR0000000000000001",
+            kind: "restore",
+            incident_id: "01TESTINC00000000000000001",
+            subject_id: "01TESTREC00000000000000001",
+            status: "expired",
+            requested_by: "agent",
+            restore_mode: "in_place",
+            plan_hash: "a".repeat(64),
+            plan_hash_valid: true,
+            decided_by: null,
+            decided_at: null,
+            decision_reason: null,
+            expires_at: "2026-12-07T16:55:00Z",
+            consumed_at: null,
+            created_at: "2026-12-07T16:25:00Z",
+          },
+          incident: {
+            id: "01TESTINC00000000000000001",
+            title: "Synthetic ransomware spike detected",
+            category: "ransomware_like",
+            status: "needs_human",
+            severity: "critical",
+          },
+          plan: { items: [] },
+          recommendation: null,
+          verdict_items: [
+            {
+              file_id: "01FILE00000000000000000001",
+              snapshot_id: "01TESTSNAP0000000000000001",
+              verdict: "clean",
+              score: 98.5,
+              signals: {},
+              accepted_unverified: false,
+              rel_path_untrusted: "finance/q4_summary.csv",
+              snapshot_completed_at: "2026-12-07T15:00:02Z",
+              snapshot_integrity_status: "full_ok",
+            },
+          ],
+          restoration: null,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.includes("/api/v1/approvals")) {
+      return new Response(
+        JSON.stringify({
+          items: [
+            {
+              id: "01TESTAPPR0000000000000001",
+              kind: "restore",
+              incident_id: "01TESTINC00000000000000001",
+              subject_id: "01TESTREC00000000000000001",
+              status: "expired",
+              restore_mode: "in_place",
+              plan_hash: "a".repeat(64),
+              expires_at: "2026-12-07T16:55:00Z",
+              decided_by: null,
+              decided_at: null,
+              decision_reason: null,
+              consumed_at: null,
+              created_at: "2026-12-07T16:25:00Z",
+              incident_title: "Synthetic ransomware spike detected",
+              incident_severity: "critical",
+              file_count: 1,
+              snapshot_ids: ["01TESTSNAP0000000000000001"],
+            },
+          ],
+          total: 1,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
     return new Response(JSON.stringify({ items: [], total: 0 }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
@@ -344,6 +420,22 @@ describe("App M8 console shell, API contracts, and crash recovery", () => {
     await waitFor(() => {
       expect(screen.getByText("Showing 51–51 of 51")).toBeInTheDocument();
       expect(screen.getAllByText(/01TESTSNAP0000/).length).toBeGreaterThanOrEqual(1);
+    });
+
+    // Verify expired approval explains why Approve is unavailable and exposes fresh recommendation + snapshot link
+    fireEvent.click(screen.getByRole("button", { name: "Approvals" }));
+    await waitFor(() => {
+      expect(screen.getByText("Approval decision unavailable (status: expired)")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Request Fresh Recommendation (AI)" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Inspect Snapshot 01TESTSNAP/ })).toBeInTheDocument();
+    });
+
+    // Verify Guided Demo 9-step workflow loads cleanly
+    fireEvent.click(screen.getByRole("button", { name: "Guided Demo" }));
+    await waitFor(() => {
+      expect(screen.getByText("Guided End-to-End Resilience Walkthrough")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "1. Readiness" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "9. Report" })).toBeInTheDocument();
     });
   });
 

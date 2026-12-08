@@ -11,10 +11,12 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import text
 
 from backend.app.agent.budgets import query_daily_tokens_used
+from backend.app.approvals.service import expire_stale_approvals
 from backend.app.core.audit import append_audit_entry
 from backend.app.core.errors import AppError
 from backend.app.core.ids import is_valid_ulid, new_ulid
 from backend.app.core.time import parse_utc_iso, utc_now_iso
+from backend.app.db.session import db_transaction
 from backend.app.deps import AppStateDep, DbSessionDep, require_scope
 
 router = APIRouter(prefix="/api/v1", tags=["overview-reports-lab"])
@@ -30,10 +32,15 @@ class LabSimulationRequest(BaseModel):
 @router.get("/overview")
 def get_overview_dashboard(
     _actor: Annotated[str, Depends(require_scope("read"))],
-    session: DbSessionDep,
     state: AppStateDep,
 ) -> dict[str, Any]:
     """Return real DB-derived overview metrics, severity breakdown, backup health & timeline."""
+    with db_transaction(state.session_factory) as session:
+        expire_stale_approvals(session, sse_hub=state.sse_hub)
+        return _build_overview_payload(session, state)
+
+
+def _build_overview_payload(session: Any, state: AppStateDep) -> dict[str, Any]:
     sev_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
     open_rows = session.execute(
         text(
@@ -173,6 +180,7 @@ def get_overview_dashboard(
             "tokens_today": query_daily_tokens_used(session),
             "budget_today": state.settings.daily_token_budget,
         },
+        "lab_mode": state.settings.lab_mode,
         "recent_incidents": [
             {
                 "id": str(r[0]),
@@ -317,8 +325,9 @@ def list_all_snapshots(
     offset: int = Query(default=0, ge=0),
     before: str | None = Query(default=None),
     integrity: Literal["all", "verified", "unverified", "failed"] = Query(default="all"),
+    search: str | None = Query(default=None),
 ) -> dict[str, Any]:
-    """List backup snapshots across all protected scopes with pagination and totals."""
+    """List backup snapshots across all protected scopes with search, pagination, and totals."""
     clauses = ["1=1"]
     params: dict[str, Any] = {"lim": limit, "off": offset}
     if before:
@@ -329,11 +338,21 @@ def list_all_snapshots(
     elif integrity in ("unverified", "failed"):
         clauses.append("bs.integrity_status = :ist")
         params["ist"] = integrity
+    if search and search.strip():
+        clauses.append(
+            "(LOWER(bs.id) LIKE :q OR LOWER(ps.label) LIKE :q OR "
+            "LOWER(bs.integrity_status) LIKE :q OR LOWER(bs.status) LIKE :q OR "
+            "LOWER(COALESCE(bs.completed_at, bs.started_at)) LIKE :q)"
+        )
+        params["q"] = f"%{search.strip().lower()}%"
 
     where_sql = " AND ".join(clauses)
     filtered_total = int(
         session.execute(
-            text(f"SELECT COUNT(*) FROM backup_snapshots bs WHERE {where_sql}"),
+            text(
+                f"SELECT COUNT(*) FROM backup_snapshots bs "
+                f"JOIN protected_scopes ps ON ps.id = bs.scope_id WHERE {where_sql}"
+            ),
             params,
         ).scalar()
         or 0

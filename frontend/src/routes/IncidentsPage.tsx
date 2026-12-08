@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Cpu, Search } from "lucide-react";
+import { Bot, Compass, Cpu, Search, ShieldAlert } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import type { IncidentSummary } from "../lib/types";
 import {
@@ -11,6 +11,7 @@ import {
   SeverityBadge,
   StatusBadge,
   UntrustedText,
+  formatApprovalExpiry,
   formatUtc,
   shortHex,
 } from "../components/UiPrimitives";
@@ -20,11 +21,13 @@ export function IncidentsPage({
   onSelectIncident,
   onOpenWorkspace,
   onOpenApprovals,
+  onOpenDemo,
 }: {
   selectedIncidentId: string;
   onSelectIncident: (id: string) => void;
   onOpenWorkspace: (investigationId?: string) => void;
-  onOpenApprovals: () => void;
+  onOpenApprovals: (approvalId?: string) => void;
+  onOpenDemo?: (incidentId: string) => void;
 }) {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
@@ -88,6 +91,13 @@ export function IncidentsPage({
           overall_confidence: string;
           plan_hash: string;
           rpo_estimate_s: number | null;
+        } | null;
+        latest_approval?: {
+          id: string;
+          kind: string;
+          status: string;
+          expires_at: string;
+          created_at: string;
         } | null;
       }>(`/api/v1/incidents/${activeId}`),
   });
@@ -262,6 +272,16 @@ export function IncidentsPage({
           title={`Incident Detail — ${detailQ.data.incident.title}`}
           right={
             <div className="flex flex-wrap gap-1.5">
+              {onOpenDemo ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenDemo(detailQ.data.incident.id)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[12px] bg-[#eef4fb] text-[var(--cs-accent)] border border-[#cfe0f5] rounded-[4px] cursor-pointer font-medium"
+                >
+                  <Compass className="w-3.5 h-3.5" />
+                  Open in Guided Demo
+                </button>
+              ) : null}
               {detailQ.data.current_investigation ? (
                 <button
                   type="button"
@@ -272,33 +292,53 @@ export function IncidentsPage({
                   Inspect AI Run
                 </button>
               ) : null}
-              {detailQ.data.recommendation_summary ? (
+              {detailQ.data.latest_approval || detailQ.data.recommendation_summary ? (
                 <button
                   type="button"
-                  onClick={onOpenApprovals}
+                  onClick={() => onOpenApprovals(detailQ.data?.latest_approval?.id)}
                   className="px-2.5 py-1 text-[12px] bg-[var(--cs-accent)] text-white border-0 rounded-[4px] cursor-pointer"
                 >
-                  Review Recovery Approval
+                  {detailQ.data.latest_approval?.status === "pending"
+                    ? "Review Pending Approval →"
+                    : "View Approval Record"}
                 </button>
               ) : null}
               <button
                 type="button"
-                disabled={reinvestigateMut.isPending}
+                disabled={
+                  reinvestigateMut.isPending ||
+                  detailQ.data.incident.status === "resolved" ||
+                  detailQ.data.incident.status === "closed_benign" ||
+                  detailQ.data.current_investigation?.status === "running"
+                }
+                title={
+                  detailQ.data.incident.status === "resolved" ||
+                  detailQ.data.incident.status === "closed_benign"
+                    ? "Terminal incidents cannot be re-investigated."
+                    : detailQ.data.current_investigation?.status === "running"
+                      ? "An investigation is currently running."
+                      : "Run bounded Gemini AI investigation"
+                }
                 onClick={() =>
                   reinvestigateMut.mutate({ id: detailQ.data.incident.id, mode: "agent" })
                 }
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-[12px] bg-white text-[var(--cs-text)] border border-[var(--cs-border)] rounded-[4px] cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[12px] bg-white text-[var(--cs-text)] border border-[var(--cs-border)] rounded-[4px] cursor-pointer disabled:opacity-45"
               >
                 <Bot className="w-3.5 h-3.5" />
                 Re-run Agent
               </button>
               <button
                 type="button"
-                disabled={reinvestigateMut.isPending}
+                disabled={
+                  reinvestigateMut.isPending ||
+                  detailQ.data.incident.status === "resolved" ||
+                  detailQ.data.incident.status === "closed_benign" ||
+                  detailQ.data.current_investigation?.status === "running"
+                }
                 onClick={() =>
                   reinvestigateMut.mutate({ id: detailQ.data.incident.id, mode: "baseline" })
                 }
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-[12px] bg-white text-[var(--cs-text)] border border-[var(--cs-border)] rounded-[4px] cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[12px] bg-white text-[var(--cs-text)] border border-[var(--cs-border)] rounded-[4px] cursor-pointer disabled:opacity-45"
               >
                 <Cpu className="w-3.5 h-3.5" />
                 Run Baseline
@@ -319,6 +359,32 @@ export function IncidentsPage({
           }
         >
           <div className="space-y-4">
+            {detailQ.data.incident.status === "needs_human" && (
+              <div className="p-3 bg-[#fbf3dc] border border-[#e7d49c] rounded-[4px] text-[12px] flex items-start gap-2 text-[#5c3d00]">
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-[#946200]" />
+                <div>
+                  <span className="font-semibold">Human triage required: </span>
+                  {detailQ.data.latest_approval?.status === "expired"
+                    ? `The previous restore approval expired (${formatApprovalExpiry(detailQ.data.latest_approval.expires_at).label}). Click "Re-run Agent" or "Run Baseline" above to generate a fresh pending recovery recommendation.`
+                    : "Automated triage did not leave a pending restore approval. Verify a pre-incident backup snapshot in Backup and Recovery and click Re-run Agent to generate a fresh plan."}
+                </div>
+              </div>
+            )}
+            {detailQ.data.latest_approval?.status === "pending" && (
+              <div className="p-3 bg-[#e6eff7] border border-[#bdd2e6] rounded-[4px] text-[12px] flex flex-wrap items-center justify-between gap-2 text-[#1f4e79]">
+                <span>
+                  A recovery plan is ready for human authorization (
+                  {formatApprovalExpiry(detailQ.data.latest_approval.expires_at).label}).
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onOpenApprovals(detailQ.data?.latest_approval?.id)}
+                  className="px-2.5 py-1 bg-[var(--cs-accent)] text-white rounded-[4px] text-[12px] font-medium"
+                >
+                  Review & Approve Recovery →
+                </button>
+              </div>
+            )}
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-[12px]">
               <div>
                 <div className="text-[var(--cs-text-muted)]">Incident ID</div>
