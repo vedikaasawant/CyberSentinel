@@ -87,16 +87,16 @@ def run_collector(
     try:
         while running:
             now = time.monotonic()
-            if now - last_proc >= 1.0:
-                for proc_ev in proc_poller.poll():
-                    sender.enqueue("process_start", proc_ev)
-                last_proc = now
-
             if now - last_hb >= hb_interval:
                 sender.enqueue(
                     "heartbeat", hb_emitter.build_payload(spooled_count=sender.queued_count)
                 )
                 last_hb = now
+
+            if now - last_proc >= 1.0:
+                for proc_ev in proc_poller.poll():
+                    sender.enqueue("process_start", proc_ev)
+                last_proc = now
 
             if now - last_flush >= 0.5:
                 sender.flush(max_retries=1)

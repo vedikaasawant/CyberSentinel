@@ -24,7 +24,7 @@ class ProcessPoller:
         """Return metadata for processes started since the previous poll."""
         events: list[dict[str, Any]] = []
         current_seen: set[tuple[int, float]] = set()
-        for proc in psutil.process_iter(["pid", "ppid", "name", "cmdline", "cwd", "create_time"]):
+        for proc in psutil.process_iter(["pid", "create_time"]):
             try:
                 info = proc.info
                 pid = int(info["pid"])
@@ -33,22 +33,24 @@ class ProcessPoller:
                 current_seen.add(key)
                 if key in self._seen:
                     continue
-                ppid = int(info.get("ppid") or 0)
+                # Query expensive PEB/cwd attributes only for newly spawned processes.
+                detail = proc.as_dict(attrs=["ppid", "name", "cmdline", "cwd"], ad_value=None)
+                ppid = int(detail.get("ppid") or 0)
                 parent_name = ""
                 if ppid > 0:
                     try:
                         parent_name = psutil.Process(ppid).name()
                     except (psutil.NoSuchProcess, psutil.AccessDenied):
                         parent_name = ""
-                cmdline_parts = info.get("cmdline") or []
+                cmdline_parts = detail.get("cmdline") or []
                 cmdline = " ".join(str(p) for p in cmdline_parts)[:200]
                 events.append(
                     {
                         "pid": pid,
                         "ppid": ppid,
-                        "name": str(info.get("name") or ""),
+                        "name": str(detail.get("name") or ""),
                         "cmdline": cmdline,
-                        "cwd": str(info.get("cwd") or ""),
+                        "cwd": str(detail.get("cwd") or ""),
                         "parent_name": parent_name,
                         "started_at": format_utc_iso(datetime.fromtimestamp(ctime, tz=UTC)),
                     }

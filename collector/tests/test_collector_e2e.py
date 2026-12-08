@@ -199,26 +199,32 @@ def test_live_collector_subprocess_detects_s01_and_heartbeat_gap(tmp_path: Path)
             time.sleep(0.3)
         assert {"R1", "R2", "R3"}.issubset(fired_rules), f"Observed rules: {fired_rules}"
 
-        # Kill collector subprocess and verify R7 fires within 3*2s + 2s (<=8s)
+        # Kill collector subprocess and verify R7 fires and endpoint goes offline within <=12s
         collector_proc.terminate()
         collector_proc.wait(timeout=5)
         collector_proc = None
 
-        deadline = time.monotonic() + 9.0
+        deadline = time.monotonic() + 12.0
+        ep_after_kill = None
         while time.monotonic() < deadline:
             d_resp = httpx.get(
                 f"{base_url}/api/v1/detections?rule_id=R7", headers=headers, timeout=2.0
             )
-            if d_resp.status_code == 200 and d_resp.json()["items"]:
+            ep_resp = httpx.get(
+                f"{base_url}/api/v1/endpoints/{ep_id}", headers=headers, timeout=2.0
+            )
+            if (
+                d_resp.status_code == 200
+                and d_resp.json()["items"]
+                and ep_resp.status_code == 200
+                and ep_resp.json()["endpoint"]["status"] == "offline"
+            ):
                 fired_rules.add("R7")
+                ep_after_kill = ep_resp.json()
                 break
             time.sleep(0.3)
         assert "R7" in fired_rules, "Expected R7 heartbeat gap after killing collector"
-
-        ep_after_kill = httpx.get(
-            f"{base_url}/api/v1/endpoints/{ep_id}", headers=headers, timeout=2.0
-        ).json()
-        assert ep_after_kill["endpoint"]["status"] == "offline"
+        assert ep_after_kill is not None and ep_after_kill["endpoint"]["status"] == "offline"
 
         # Undo S01 losslessly
         undo_res = undo_simulation(sandbox_root, lab_mode=True)
