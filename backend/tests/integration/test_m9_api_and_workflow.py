@@ -123,6 +123,45 @@ def test_m8_overview_reports_snapshots_investigations_and_lab_endpoints(
         assert c_on.get("/api/v1/reports", headers=hdr).status_code == 200
 
 
+def test_snapshots_pagination_filtering_and_verified_counts(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    mutating_headers: dict[str, str],
+) -> None:
+    """Verify /api/v1/snapshots supports offset pagination, before filter, and accurate totals."""
+    _ep_id, scope_id, _sfs = _seed_sandbox_endpoint_and_scope(client)
+    s1 = client.post(f"/api/v1/scopes/{scope_id}/backups", headers=mutating_headers).json()
+    time.sleep(0.05)
+    s2 = client.post(f"/api/v1/scopes/{scope_id}/backups", headers=mutating_headers).json()
+    assert (
+        client.post(
+            f"/api/v1/snapshots/{s1['snapshot_id']}/verify",
+            headers=mutating_headers,
+            json={"depth": "full"},
+        ).status_code
+        == 200
+    )
+
+    p1 = client.get("/api/v1/snapshots?limit=1&offset=0", headers=auth_headers).json()
+    p2 = client.get("/api/v1/snapshots?limit=1&offset=1", headers=auth_headers).json()
+    assert p1["total_all"] == 2
+    assert p1["verified_total"] == 1
+    assert p1["has_more"] is True
+    assert p1["next_offset"] == 1
+    assert p1["items"][0]["id"] == s2["snapshot_id"]
+    assert p2["has_more"] is False
+    assert p2["items"][0]["id"] == s1["snapshot_id"]
+
+    ver_only = client.get("/api/v1/snapshots?integrity=verified", headers=auth_headers).json()
+    assert [it["id"] for it in ver_only["items"]] == [s1["snapshot_id"]]
+    assert ver_only["total"] == 1
+
+    before_s1 = client.get(
+        f"/api/v1/snapshots?before={p2['items'][0]['completed_at']}", headers=auth_headers
+    ).json()
+    assert [it["id"] for it in before_s1["items"]] == [s1["snapshot_id"]]
+
+
 def test_m9_security_and_failure_gates(
     client: TestClient,
     auth_headers: dict[str, str],

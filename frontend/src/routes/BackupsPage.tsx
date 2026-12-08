@@ -80,16 +80,46 @@ interface SnapshotFile {
   mtime?: string;
 }
 
+const VERIFIED_INTEGRITY_STATUSES = new Set(["metadata_ok", "sampled_ok", "full_ok"]);
+
+interface SnapshotsListResponse {
+  items: SnapshotRow[];
+  total: number;
+  total_all?: number;
+  verified_total?: number;
+  limit?: number;
+  offset?: number;
+  has_more?: boolean;
+  next_offset?: number | null;
+}
+
+const SNAPSHOT_PAGE_SIZE = 50;
+
 export function BackupsPage() {
   const qc = useQueryClient();
   const [selectedSnapshotId, setSelectedSnapshotId] = useState<string | null>(null);
   const [selectedScopeId, setSelectedScopeId] = useState<string>("");
   const [verifyDepth, setVerifyDepth] = useState<"metadata" | "sampled" | "full">("full");
+  const [offset, setOffset] = useState<number>(0);
+  const [integrityFilter, setIntegrityFilter] = useState<"all" | "verified" | "unverified" | "failed">(
+    "all",
+  );
+  const [beforeFilter, setBeforeFilter] = useState<string>("");
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   const snapshotsQuery = useQuery({
-    queryKey: ["snapshots"],
-    queryFn: () => apiFetch<{ items: SnapshotRow[]; total: number }>("/api/v1/snapshots?limit=50"),
+    queryKey: ["snapshots", offset, integrityFilter, beforeFilter],
+    queryFn: () => {
+      const qs = new URLSearchParams({
+        limit: String(SNAPSHOT_PAGE_SIZE),
+        offset: String(offset),
+        integrity: integrityFilter,
+      });
+      if (beforeFilter.trim()) {
+        qs.set("before", beforeFilter.trim());
+      }
+      return apiFetch<SnapshotsListResponse>(`/api/v1/snapshots?${qs.toString()}`);
+    },
   });
 
   const endpointsQuery = useQuery({
@@ -133,7 +163,7 @@ export function BackupsPage() {
   const filesQuery = useQuery({
     queryKey: ["snapshot-files", selectedSnapshotId],
     queryFn: () =>
-      apiFetch<{ items: SnapshotFile[] }>(`/api/v1/snapshots/${selectedSnapshotId}/files?limit=100`),
+      apiFetch<{ items: SnapshotFile[] }>(`/api/v1/snapshots/${selectedSnapshotId}/files?limit=200`),
     enabled: Boolean(selectedSnapshotId),
   });
 
@@ -186,7 +216,14 @@ export function BackupsPage() {
     },
   });
 
-  const verifiedCount = snapshots.filter((s) => s.integrity_status === "verified").length;
+  const totalAll = snapshotsQuery.data?.total_all ?? snapshotsQuery.data?.total ?? snapshots.length;
+  const filteredTotal = snapshotsQuery.data?.total ?? snapshots.length;
+  const pageVerifiedCount = snapshots.filter((s) =>
+    VERIFIED_INTEGRITY_STATUSES.has(s.integrity_status),
+  ).length;
+  const verifiedTotal = snapshotsQuery.data?.verified_total ?? pageVerifiedCount;
+  const hasMore =
+    snapshotsQuery.data?.has_more ?? offset + snapshots.length < filteredTotal;
   const latest = snapshots[0] ?? null;
   const activeSnap = detailQuery.data?.snapshot;
 
@@ -195,14 +232,14 @@ export function BackupsPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <MetricTile
           label="Total Snapshots"
-          value={String(snapshots.length)}
+          value={String(totalAll)}
           sublabel="Content-addressed SHA-256"
           icon={<Archive className="w-4 h-4" />}
         />
         <MetricTile
           label="Integrity Verified"
-          value={`${verifiedCount}/${snapshots.length || 0}`}
-          sublabel="Full hash verification available"
+          value={`${verifiedTotal}/${totalAll || 0}`}
+          sublabel="Verified metadata, sampled, or full SHA-256"
           icon={<ShieldCheck className="w-4 h-4 text-[var(--cs-sev-ok)]" />}
         />
         <MetricTile
@@ -248,7 +285,7 @@ export function BackupsPage() {
         title="Backup Snapshots"
         subtitle="SHA-256 content-addressed repository scoped strictly to protected lab paths"
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {scopes.length > 0 && (
               <select
                 aria-label="Protected scope"
@@ -279,8 +316,75 @@ export function BackupsPage() {
           Repository Model: Write-once by application convention and tamper-evident via SHA-256
           manifest chains — not hardware-immutable against root-level tampering.
         </div>
+        <div className="px-4 py-2.5 bg-white border-b border-[var(--cs-border)] flex flex-wrap items-center justify-between gap-2 text-[12px]">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter integrity status"
+              value={integrityFilter}
+              onChange={(e) => {
+                setOffset(0);
+                setIntegrityFilter(
+                  e.target.value as "all" | "verified" | "unverified" | "failed",
+                );
+              }}
+              className="text-[12px] border border-[var(--cs-border)] rounded-[4px] px-2 py-1 bg-white"
+            >
+              <option value="all">All integrity states</option>
+              <option value="verified">Verified only</option>
+              <option value="unverified">Unverified only</option>
+              <option value="failed">Failed only</option>
+            </select>
+            <input
+              type="text"
+              aria-label="Before UTC timestamp"
+              value={beforeFilter}
+              onChange={(e) => {
+                setOffset(0);
+                setBeforeFilter(e.target.value);
+              }}
+              placeholder="Before UTC (e.g. 2026-12-07T16:23:43Z)"
+              className="w-64 text-[12px] font-mono-tabular border border-[var(--cs-border)] rounded-[4px] px-2 py-1 bg-white"
+            />
+            {(beforeFilter || integrityFilter !== "all" || offset > 0) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOffset(0);
+                  setIntegrityFilter("all");
+                  setBeforeFilter("");
+                }}
+                className="text-[12px] px-2 py-1 border border-[var(--cs-border)] rounded-[4px] bg-white hover:bg-[#f8fafc]"
+              >
+                Reset filters
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-2 text-[var(--cs-text-muted)] font-mono-tabular">
+            <span>
+              {filteredTotal === 0
+                ? "0 snapshots"
+                : `Showing ${offset + 1}–${offset + snapshots.length} of ${filteredTotal}`}
+            </span>
+            <button
+              type="button"
+              disabled={offset === 0}
+              onClick={() => setOffset((o) => Math.max(0, o - SNAPSHOT_PAGE_SIZE))}
+              className="px-2.5 py-1 border border-[var(--cs-border)] rounded-[4px] bg-white text-[var(--cs-text)] disabled:opacity-40"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={!hasMore}
+              onClick={() => setOffset((o) => o + SNAPSHOT_PAGE_SIZE)}
+              className="px-2.5 py-1 border border-[var(--cs-border)] rounded-[4px] bg-white text-[var(--cs-text)] disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        </div>
         {snapshots.length === 0 ? (
-          <EmptyNotice message="No backup snapshots recorded yet. Run a backup for an active protected scope." />
+          <EmptyNotice message="No backup snapshots match the current filter." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-[13px]">

@@ -508,11 +508,12 @@ def reinvestigate_incident(
                 {"iid": incident_id},
             ).fetchall()
             reinv_count = sum(1 for r in job_rows if str(r[0]) == "reinvestigate")
-            if reinv_count >= MAX_REINVESTIGATIONS:
+            manual_cap = max(MAX_REINVESTIGATIONS, 10)
+            if reinv_count >= manual_cap:
                 raise AppError(
                     status_code=409,
                     code="E_REINVESTIGATE_CAP",
-                    message=f"Maximum {MAX_REINVESTIGATIONS} re-investigations reached.",
+                    message=f"Maximum {manual_cap} re-investigations reached.",
                 )
 
             try:

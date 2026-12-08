@@ -205,6 +205,10 @@ export function IncidentsPage({
       </div>
 
       {listQ.error ? <ErrorNotice message={(listQ.error as Error).message} /> : null}
+      {reinvestigateMut.error ? (
+        <ErrorNotice message={(reinvestigateMut.error as Error).message} />
+      ) : null}
+      {closeMut.error ? <ErrorNotice message={(closeMut.error as Error).message} /> : null}
 
       <Panel title={`Incidents (${filtered.length})`}>
         {filtered.length === 0 ? (

@@ -676,6 +676,7 @@ def list_scope_snapshots_for_incident(
     session: Session,
     incident_id: str,
     *,
+    before: str | None = None,
     limit: int = 20,
 ) -> list[dict[str, Any]]:
     """List complete snapshots for the incident scope with overlap and continuity metadata (T09)."""
@@ -689,20 +690,68 @@ def list_scope_snapshots_for_incident(
         {"ep": inc["endpoint_id"]},
     ).first()
     hb_int = int(hb_row[0]) if hb_row else 5
+    lim = min(max(1, limit), 20)
 
-    rows = session.execute(
-        text(
-            """
-            SELECT id, status, started_at, completed_at, file_count,
-                   total_bytes, integrity_status, last_verified_at
-            FROM backup_snapshots
-            WHERE scope_id = :sid AND status = 'complete'
-            ORDER BY completed_at DESC, id DESC
-            LIMIT :limit
-            """
-        ),
-        {"sid": inc["scope_id"], "limit": min(max(1, limit), 20)},
-    ).fetchall()
+    if before is not None:
+        rows = session.execute(
+            text(
+                """
+                SELECT id, status, started_at, completed_at, file_count,
+                       total_bytes, integrity_status, last_verified_at
+                FROM backup_snapshots
+                WHERE scope_id = :sid AND status = 'complete'
+                  AND completed_at IS NOT NULL AND completed_at <= :before
+                ORDER BY completed_at DESC, id DESC
+                LIMIT :limit
+                """
+            ),
+            {"sid": inc["scope_id"], "before": before, "limit": lim},
+        ).fetchall()
+    else:
+        recent_rows = session.execute(
+            text(
+                """
+                SELECT id, status, started_at, completed_at, file_count,
+                       total_bytes, integrity_status, last_verified_at
+                FROM backup_snapshots
+                WHERE scope_id = :sid AND status = 'complete'
+                ORDER BY completed_at DESC, id DESC
+                LIMIT :limit
+                """
+            ),
+            {"sid": inc["scope_id"], "limit": lim},
+        ).fetchall()
+        # Reserve up to half the bounded window for pre-incident snapshots so
+        # ongoing scheduled backups never push clean pre-incident points out of reach.
+        pre_limit = max(5, lim // 2)
+        pre_rows = session.execute(
+            text(
+                """
+                SELECT id, status, started_at, completed_at, file_count,
+                       total_bytes, integrity_status, last_verified_at
+                FROM backup_snapshots
+                WHERE scope_id = :sid AND status = 'complete'
+                  AND completed_at IS NOT NULL AND completed_at < :first_ts
+                ORDER BY completed_at DESC, id DESC
+                LIMIT :pre_limit
+                """
+            ),
+            {
+                "sid": inc["scope_id"],
+                "first_ts": inc["first_suspicious_at"],
+                "pre_limit": pre_limit,
+            },
+        ).fetchall()
+        pre_ids = {str(r[0]) for r in pre_rows}
+        recent_keep = [r for r in recent_rows if str(r[0]) not in pre_ids][
+            : max(0, lim - len(pre_rows))
+        ]
+        merged = {str(r[0]): r for r in (*recent_keep, *pre_rows)}
+        rows = sorted(
+            merged.values(),
+            key=lambda r: (str(r[3] or ""), str(r[0])),
+            reverse=True,
+        )[:lim]
 
     out: list[dict[str, Any]] = []
     for r in rows:

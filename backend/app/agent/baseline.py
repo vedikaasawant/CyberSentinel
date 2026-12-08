@@ -356,7 +356,7 @@ def run_baseline_investigation(
 
             if category in ("ransomware_like", "recovery_inhibition") and direct_baseline_ids:
                 post_hashes = _gather_post_incident_hashes(session, incident_id, inc["scope_id"])
-                for snap_meta in snapshots[:10]:
+                for snap_meta in snapshots:
                     res = assess_snapshot(
                         session,
                         snapshot_id=snap_meta["snapshot_id"],

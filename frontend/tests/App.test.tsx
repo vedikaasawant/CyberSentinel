@@ -69,24 +69,44 @@ function mockFullConsoleApi() {
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
-    if (url.endsWith("/api/v1/snapshots?limit=50")) {
+    if (url.includes("/api/v1/snapshots?")) {
+      const qs = new URL(url, "http://localhost").searchParams;
+      const offset = Number(qs.get("offset") ?? "0");
+      const before = qs.get("before") ?? "";
+      const olderItem = {
+        id: "01TESTSNAP0000000000000000",
+        scope_id: "01TESTSCOPE000000000000001",
+        scope_label: "Synthetic Lab",
+        status: "complete",
+        integrity_status: "sampled_ok",
+        file_count: 15,
+        total_bytes: 2048,
+        started_at: "2026-12-07T16:20:20Z",
+        completed_at: "2026-12-07T16:20:22Z",
+        last_verified_at: "2026-12-07T16:20:25Z",
+      };
+      const newerItem = {
+        id: "01TESTSNAP0000000000000001",
+        scope_id: "01TESTSCOPE000000000000001",
+        scope_label: "Synthetic Lab",
+        status: "complete",
+        integrity_status: "full_ok",
+        file_count: 1,
+        total_bytes: 512,
+        started_at: "2026-12-07T15:00:00Z",
+        completed_at: "2026-12-07T15:00:02Z",
+        last_verified_at: "2026-12-07T15:00:05Z",
+      };
       return new Response(
         JSON.stringify({
-          items: [
-            {
-              id: "01TESTSNAP0000000000000001",
-              scope_id: "01TESTSCOPE000000000000001",
-              scope_label: "Synthetic Lab",
-              status: "complete",
-              integrity_status: "full_ok",
-              file_count: 1,
-              total_bytes: 512,
-              started_at: "2026-12-07T15:00:00Z",
-              completed_at: "2026-12-07T15:00:02Z",
-              last_verified_at: "2026-12-07T15:00:05Z",
-            },
-          ],
-          total: 1,
+          items: offset > 0 || before ? [olderItem] : [newerItem],
+          total: before ? 1 : 51,
+          total_all: 51,
+          verified_total: 2,
+          limit: 50,
+          offset,
+          has_more: offset === 0 && !before,
+          next_offset: offset === 0 && !before ? 50 : null,
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
@@ -313,6 +333,18 @@ describe("App M8 console shell, API contracts, and crash recovery", () => {
         expect(screen.getAllByText(expectedText).length).toBeGreaterThanOrEqual(1);
       });
     }
+
+    // Verify Integrity Verified counter does not stay stuck at 0/50 and pagination reaches older snapshots
+    fireEvent.click(screen.getByRole("button", { name: "Backup and Recovery" }));
+    await waitFor(() => {
+      expect(screen.getByText("2/51")).toBeInTheDocument();
+      expect(screen.getByText("Showing 1–1 of 51")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => {
+      expect(screen.getByText("Showing 51–51 of 51")).toBeInTheDocument();
+      expect(screen.getAllByText(/01TESTSNAP0000/).length).toBeGreaterThanOrEqual(1);
+    });
   });
 
   it("handles empty / partial overview payloads without crashing", async () => {

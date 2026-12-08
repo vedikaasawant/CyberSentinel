@@ -15,6 +15,7 @@ from backend.app.detect.rules.base import StoredEventView
 from backend.app.incidents.evidence import (
     collect_and_persist_incident_evidence,
     get_process_context_for_incident,
+    list_scope_snapshots_for_incident,
 )
 from backend.app.incidents.timeline import build_incident_timeline
 from backend.app.ingest.service import IngestBatchRequest, ingest_batch
@@ -268,5 +269,128 @@ def test_timeline_deterministic_ordering_on_identical_timestamps(
             kinds = [e.kind for e in t1]
             assert kinds.index("telemetry.file") < kinds.index("detection")
             assert kinds.index("detection") < kinds.index("incident.created")
+    finally:
+        engine.dispose()
+
+
+def test_pre_incident_snapshots_not_crowded_out_by_post_incident_backups(
+    test_settings: Settings,
+) -> None:
+    """Verify >20 post-incident backups never hide clean pre-incident snapshots from T09."""
+    initialize_database(test_settings)
+    engine = create_db_engine(test_settings.db_path)
+    try:
+        factory = create_session_factory(engine)
+        ep_id = new_ulid()
+        sc_id = new_ulid()
+        pre_snap_id = new_ulid()
+        base_dt = datetime(2026, 12, 7, 16, 20, 0, tzinfo=UTC)
+        pre_comp = format_utc_iso(base_dt + timedelta(seconds=22))
+        first_susp = "2026-12-07T16:23:43.000Z"
+
+        with db_transaction(factory) as session:
+            session.execute(
+                text(
+                    "INSERT INTO endpoints "
+                    "(id, hostname, os, collector_version, sandbox_root, status, "
+                    "last_heartbeat_at, heartbeat_interval_s, created_at) "
+                    "VALUES (:id, 'h-pag', 'linux', '0.1.0', '/var/sandbox', 'online', :ts, 5, :ts)"
+                ),
+                {"id": ep_id, "ts": pre_comp},
+            )
+            session.execute(
+                text(
+                    "INSERT INTO protected_scopes (id, endpoint_id, rel_path, label) "
+                    "VALUES (:sid, :ep, '.', 'Sandbox')"
+                ),
+                {"sid": sc_id, "ep": ep_id},
+            )
+            # 1 pre-incident snapshot
+            job_pre = new_ulid()
+            session.execute(
+                text(
+                    "INSERT INTO backup_jobs "
+                    "(id, scope_id, trigger, status, started_at, finished_at) "
+                    "VALUES (:jid, :sc, 'scheduled', 'success', :st, :fn)"
+                ),
+                {"jid": job_pre, "sc": sc_id, "st": format_utc_iso(base_dt), "fn": pre_comp},
+            )
+            session.execute(
+                text(
+                    "INSERT INTO backup_snapshots "
+                    "(id, scope_id, job_id, status, started_at, completed_at, "
+                    "file_count, total_bytes, integrity_status, repo_rel_dir) "
+                    "VALUES (:sid, :sc, :jid, 'complete', :st, :fn, "
+                    "15, 4096, 'full_ok', 'm/pre.json')"
+                ),
+                {
+                    "sid": pre_snap_id,
+                    "sc": sc_id,
+                    "jid": job_pre,
+                    "st": format_utc_iso(base_dt),
+                    "fn": pre_comp,
+                },
+            )
+            # 25 post-incident snapshots (>20 T09 window)
+            for idx in range(1, 26):
+                jid = new_ulid()
+                sid = new_ulid()
+                st_dt = datetime(2026, 12, 7, 16, 30, 0, tzinfo=UTC) + timedelta(minutes=idx * 10)
+                fn_s = format_utc_iso(st_dt + timedelta(seconds=3))
+                session.execute(
+                    text(
+                        "INSERT INTO backup_jobs "
+                        "(id, scope_id, trigger, status, started_at, finished_at) "
+                        "VALUES (:jid, :sc, 'scheduled', 'success', :st, :fn)"
+                    ),
+                    {"jid": jid, "sc": sc_id, "st": format_utc_iso(st_dt), "fn": fn_s},
+                )
+                session.execute(
+                    text(
+                        "INSERT INTO backup_snapshots "
+                        "(id, scope_id, job_id, status, started_at, completed_at, "
+                        "file_count, total_bytes, integrity_status, repo_rel_dir) "
+                        "VALUES (:sid, :sc, :jid, 'complete', :st, :fn, "
+                        "15, 4096, 'sampled_ok', :dir)"
+                    ),
+                    {
+                        "sid": sid,
+                        "sc": sc_id,
+                        "jid": jid,
+                        "st": format_utc_iso(st_dt),
+                        "fn": fn_s,
+                        "dir": f"m/post_{idx}.json",
+                    },
+                )
+
+            inc_id = new_ulid()
+            session.execute(
+                text(
+                    """
+                    INSERT INTO incidents (
+                      id, endpoint_id, scope_id, title, category, status,
+                      rule_severity, analysis_mode, dedupe_key,
+                      first_suspicious_at, last_event_at, detected_at, created_at
+                    )
+                    VALUES (
+                      :id, :ep, :sc, 'Ransomware spike', 'ransomware_like', 'needs_human',
+                      'high', 'agent', 'k1', :fs, :fs, :fs, :fs
+                    )
+                    """
+                ),
+                {"id": inc_id, "ep": ep_id, "sc": sc_id, "fs": first_susp},
+            )
+
+        with factory() as session:
+            unfiltered = list_scope_snapshots_for_incident(session, inc_id, limit=20)
+            by_id = {s["snapshot_id"]: s for s in unfiltered}
+            assert pre_snap_id in by_id
+            assert by_id[pre_snap_id]["overlaps_incident_window"] is False
+            assert by_id[pre_snap_id]["integrity_status"] == "full_ok"
+
+            filtered = list_scope_snapshots_for_incident(
+                session, inc_id, before=first_susp, limit=20
+            )
+            assert [s["snapshot_id"] for s in filtered] == [pre_snap_id]
     finally:
         engine.dispose()

@@ -74,9 +74,9 @@ def handle_t09_list_snapshots(
             error=ToolErrorDetail(code="E_POLICY_DENIED", message=chk.reason or "Scope mismatch."),
         )
 
-    snaps = list_scope_snapshots_for_incident(session, ctx.incident_id, limit=args.limit)
-    if args.before:
-        snaps = [s for s in snaps if s["completed_at"] <= args.before]
+    snaps = list_scope_snapshots_for_incident(
+        session, ctx.incident_id, before=args.before, limit=args.limit
+    )
     ctx.contract.available_snapshots_count = len(snaps)
 
     ev_rows = session.execute(

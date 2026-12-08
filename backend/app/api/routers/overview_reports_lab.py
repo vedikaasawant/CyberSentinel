@@ -314,22 +314,57 @@ def list_all_snapshots(
     _actor: Annotated[str, Depends(require_scope("read"))],
     session: DbSessionDep,
     limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    before: str | None = Query(default=None),
+    integrity: Literal["all", "verified", "unverified", "failed"] = Query(default="all"),
 ) -> dict[str, Any]:
-    """List backup snapshots across all protected scopes."""
+    """List backup snapshots across all protected scopes with pagination and totals."""
+    clauses = ["1=1"]
+    params: dict[str, Any] = {"lim": limit, "off": offset}
+    if before:
+        clauses.append("COALESCE(bs.completed_at, bs.started_at) <= :before")
+        params["before"] = before.strip()
+    if integrity == "verified":
+        clauses.append("bs.integrity_status IN ('metadata_ok', 'sampled_ok', 'full_ok')")
+    elif integrity in ("unverified", "failed"):
+        clauses.append("bs.integrity_status = :ist")
+        params["ist"] = integrity
+
+    where_sql = " AND ".join(clauses)
+    filtered_total = int(
+        session.execute(
+            text(f"SELECT COUNT(*) FROM backup_snapshots bs WHERE {where_sql}"),
+            params,
+        ).scalar()
+        or 0
+    )
+    total_all = int(session.execute(text("SELECT COUNT(*) FROM backup_snapshots")).scalar() or 0)
+    verified_total = int(
+        session.execute(
+            text(
+                "SELECT COUNT(*) FROM backup_snapshots "
+                "WHERE integrity_status IN ('metadata_ok', 'sampled_ok', 'full_ok')"
+            )
+        ).scalar()
+        or 0
+    )
+
     rows = session.execute(
         text(
-            """
+            f"""
             SELECT bs.id, bs.scope_id, ps.label, bs.status, bs.integrity_status,
                    bs.file_count, bs.total_bytes, bs.started_at, bs.completed_at,
                    bs.last_verified_at
             FROM backup_snapshots bs
             JOIN protected_scopes ps ON ps.id = bs.scope_id
+            WHERE {where_sql}
             ORDER BY bs.started_at DESC, bs.id DESC
-            LIMIT :lim
+            LIMIT :lim OFFSET :off
             """
         ),
-        {"lim": limit},
+        params,
     ).fetchall()
+    has_more = (offset + len(rows)) < filtered_total
     return {
         "items": [
             {
@@ -346,7 +381,13 @@ def list_all_snapshots(
             }
             for r in rows
         ],
-        "total": len(rows),
+        "total": filtered_total,
+        "total_all": total_all,
+        "verified_total": verified_total,
+        "limit": limit,
+        "offset": offset,
+        "has_more": has_more,
+        "next_offset": (offset + len(rows)) if has_more else None,
     }
 
 
